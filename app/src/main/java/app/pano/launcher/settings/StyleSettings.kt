@@ -19,6 +19,26 @@ enum class AccentChoice(val label: String, val color: Color?) {
     Orange("Turuncu", Color(0xFFFF9F0A)),
     Red("Kırmızı", Color(0xFFFF453A)),
     Purple("Mor", Color(0xFFBF5AF2)),
+    BydBlue("BYD mavi", Color(0xFF1F8FFF)),
+    BydRed("BYD kırmızı", Color(0xFFE1251B)),
+    Teal("Turkuaz", Color(0xFF30B0C7)),
+    Indigo("Çivit", Color(0xFF5E5CE6)),
+    Pink("Pembe", Color(0xFFFF375F)),
+}
+
+/**
+ * Zemin/kart/yazı renk takımı. Her paletin gündüz ve gece hali var (`ui/theme/Theme.kt`).
+ * Klasik: eski renksiz siyah-beyaz görünüm.
+ */
+enum class ColorPalette(val label: String) {
+    Classic("Klasik"),
+    Byd("BYD"),
+    Navy("Lacivert"),
+    Graphite("Grafit"),
+    Ocean("Okyanus"),
+    Forest("Orman"),
+    Sand("Kum"),
+    Wine("Bordo"),
 }
 
 enum class FontChoice(val label: String) { Inter("Inter"), System("Sistem") }
@@ -80,6 +100,7 @@ data class StyleSettings(
     val theme: ThemeMode = ThemeMode.Auto,
     val dock: DockStyle = DockStyle.Mono,
     val accent: AccentChoice = AccentChoice.Mono,
+    val palette: ColorPalette = ColorPalette.Classic,
     val font: FontChoice = FontChoice.Inter,
     val map: MapStyle = MapStyle.Clean,
     val mapNight: MapNightStyle = MapNightStyle.Dark,
@@ -115,6 +136,7 @@ object Settings {
             theme = enumOr(p.getString("theme", null), d.theme),
             dock = enumOr(p.getString("dock", null), d.dock),
             accent = enumOr(p.getString("accent", null), d.accent),
+            palette = enumOr(p.getString("palette", null), d.palette),
             font = enumOr(p.getString("font", null), d.font),
             map = enumOr(p.getString("map", null), d.map),
             mapNight = enumOr(p.getString("mapNight", null), d.mapNight),
@@ -137,6 +159,7 @@ object Settings {
             ?.putString("theme", s.theme.name)
             ?.putString("dock", s.dock.name)
             ?.putString("accent", s.accent.name)
+            ?.putString("palette", s.palette.name)
             ?.putString("font", s.font.name)
             ?.putString("map", s.map.name)
             ?.putString("mapNight", s.mapNight.name)

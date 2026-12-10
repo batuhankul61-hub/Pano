@@ -67,10 +67,12 @@ import app.pano.launcher.settings.MapStyle
 import app.pano.launcher.settings.MapTextSize
 import app.pano.launcher.settings.RouteColor
 import app.pano.launcher.settings.Settings
+import app.pano.launcher.settings.ColorPalette
 import app.pano.launcher.settings.ThemeMode
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.linkColor
+import app.pano.launcher.ui.theme.paletteColors
 
 private val VERSION get() = "${app.pano.launcher.update.Updater.currentName} (${app.pano.launcher.update.Updater.currentCode})"
 
@@ -260,7 +262,9 @@ private fun AppearanceSection(openDeveloper: () -> Unit) {
             }, Modifier.width(440.dp))
         }
         Divider()
-        OptionRow("Vurgu rengi") { AccentPicker(style.accent) }
+        BlockOption("Renk paleti") { PalettePicker(style.palette) }
+        Divider()
+        BlockOption("Vurgu rengi") { AccentPicker(style.accent) }
         Divider()
         OptionRow("Yazı tipi") {
             Segmented(FontChoice.entries.map { it.label }, style.font.ordinal, { i ->
@@ -626,29 +630,100 @@ private fun OptionRow(title: String, control: @Composable () -> Unit) {
     }
 }
 
-/** Vurgu rengi için yuvarlak renk örnekleri. Seçili olanın etrafında halka var. */
+/** Başlık üstte, kontrol altta tam genişlikte: birden çok satıra inen seçiciler için. */
+@Composable
+private fun BlockOption(title: String, control: @Composable () -> Unit) {
+    val colors = LocalPano.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp)) {
+        Text(title, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp)) { control() }
+    }
+}
+
+/** Vurgu rengi için yuvarlak renk örnekleri. Sığmayan alt satıra iner; seçili olanın etrafında halka var. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AccentPicker(selected: AccentChoice) {
     val colors = LocalPano.current
-    // Dar alanda (CarPlay sağ ekranı) aralık daralır, örnekler sığar.
-    BoxWithConstraints(contentAlignment = Alignment.CenterEnd) {
-    val n = AccentChoice.entries.size
-    val gap = ((maxWidth - 48.dp * n) / (n - 1)).coerceIn(4.dp, 14.dp)
-    Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         AccentChoice.entries.forEach { choice ->
             val isSel = choice == selected
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .border(2.5.dp, if (isSel) colors.text else Color.Transparent, CircleShape)
-                    .padding(5.dp)
-                    .clip(CircleShape)
-                    .background(choice.color ?: colors.text)
-                    .clickable(role = Role.RadioButton) { Settings.update { it.copy(accent = choice) } }
-                    .semantics { contentDescription = "Vurgu rengi: ${choice.label}" },
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(88.dp)) {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .border(2.5.dp, if (isSel) colors.text else Color.Transparent, CircleShape)
+                        .padding(5.dp)
+                        .clip(CircleShape)
+                        .background(choice.color ?: colors.text)
+                        .clickable(role = Role.RadioButton) { Settings.update { it.copy(accent = choice) } }
+                        .semantics { contentDescription = "Vurgu rengi: ${choice.label}" },
+                )
+                Text(
+                    choice.label, fontSize = 13.sp, maxLines = 1,
+                    color = if (isSel) colors.text else colors.secondary,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
     }
+}
+
+/**
+ * Renk paleti örnekleri: her kutu paletin o anki moddaki (gece/gündüz) zeminini, kartını ve
+ * yazı tonunu gösterir. Seçili olanın etrafında halka var.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PalettePicker(selected: ColorPalette) {
+    val colors = LocalPano.current
+    val accent = linkColor()
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ColorPalette.entries.forEach { palette ->
+            val isSel = palette == selected
+            val p = paletteColors(palette, colors.isDark)
+            val shape = RoundedCornerShape(16.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .width(124.dp)
+                        .height(80.dp)
+                        .border(2.5.dp, if (isSel) colors.text else Color.Transparent, RoundedCornerShape(20.dp))
+                        .padding(5.dp)
+                        .clip(shape)
+                        .background(p.background)
+                        .border(1.dp, p.hairline, shape)
+                        .clickable(role = Role.RadioButton) { Settings.update { it.copy(palette = palette) } }
+                        .semantics { contentDescription = "Renk paleti: ${palette.label}" },
+                ) {
+                    // Küçük kart: iki yazı satırı ve vurgu noktası.
+                    Column(
+                        Modifier
+                            .padding(start = 10.dp, top = 10.dp)
+                            .width(78.dp)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(p.card)
+                            .padding(8.dp),
+                    ) {
+                        Box(Modifier.width(44.dp).height(6.dp).clip(CircleShape).background(p.text))
+                        Box(Modifier.padding(top = 6.dp).width(30.dp).height(5.dp).clip(CircleShape).background(p.secondary))
+                        Box(Modifier.padding(top = 6.dp).size(9.dp).clip(CircleShape).background(accent))
+                    }
+                }
+                Text(
+                    palette.label, fontSize = 14.sp, maxLines = 1,
+                    color = if (isSel) colors.text else colors.secondary,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.pano.launcher.R
+import app.pano.launcher.settings.ColorPalette
 import app.pano.launcher.settings.FontChoice
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.StyleSettings
@@ -28,7 +29,8 @@ val Inter = FontFamily(
 )
 
 /**
- * Renkler bilinçli olarak neredeyse renksiz: siyah, beyaz ve griler.
+ * Klasik palet bilinçli olarak neredeyse renksiz: siyah, beyaz ve griler. Diğer paletler
+ * (`ColorPalette`) zemine hafif bir ton verir; yapı aynı kalır.
  * Renk yalnızca bir şeyin durumunu anlatırken kullanılıyor (mavi = etkin, kırmızı/mavi = sıcak/soğuk).
  */
 data class PanoColors(
@@ -70,6 +72,64 @@ val DarkPano = PanoColors(
     isDark = true,
 )
 
+/** Kısa yol: yalnızca zemin tonları değişen paletler için ortak yapı. Yazı tonları hafifçe palete çekilir. */
+private fun pano(
+    dark: Boolean,
+    background: Long, card: Long, raised: Long,
+    text: Long, secondary: Long, tertiary: Long,
+    glass: Long,
+) = PanoColors(
+    background = Color(background),
+    card = Color(card),
+    raised = Color(raised),
+    hairline = if (dark) Color(0x17FFFFFF) else Color(0x14000000),
+    text = Color(text),
+    secondary = Color(secondary),
+    tertiary = Color(tertiary),
+    inverseText = if (dark) Color(0xFF0B0B0C) else Color(0xFFFFFFFF),
+    glass = Color(glass),
+    isDark = dark,
+)
+
+/**
+ * BYD DiLink havası: gecede mavi-siyah zemin ve lacivert kartlar, gündüzde soğuk gri-mavi.
+ * Tonlar araç ekranından göz kararı; BYD SystemUI kaynağındaki renk değerleriyle sonra düzeltilecek.
+ */
+val BydLight = pano(false, 0xFFEAEFF5, 0xFFFFFFFF, 0xFFE6ECF3, 0xFF0D1522, 0xFF5B687B, 0xFFA2ADBC, 0xEBFFFFFF)
+val BydDark = pano(true, 0xFF05090F, 0xFF101722, 0xFF1A2331, 0xFFE9F0F9, 0xFF8B99AD, 0xFF4C586A, 0xE0121A26)
+
+val NavyLight = pano(false, 0xFFE9EDF7, 0xFFFFFFFF, 0xFFE4E9F5, 0xFF0E1630, 0xFF5D6685, 0xFFA5ACC4, 0xEBFFFFFF)
+val NavyDark = pano(true, 0xFF0A1022, 0xFF131B34, 0xFF1E2846, 0xFFEEF1FA, 0xFF939BB6, 0xFF525A78, 0xE0141C36)
+
+/** Grafit: simsiyah yerine yumuşak koyu gri; gece gözü daha az yorar. */
+val GraphiteLight = pano(false, 0xFFE6E6E8, 0xFFF6F6F7, 0xFFEBEBED, 0xFF161618, 0xFF66666B, 0xFFA8A8AD, 0xEBF6F6F7)
+val GraphiteDark = pano(true, 0xFF19191B, 0xFF242427, 0xFF303034, 0xFFF0F0F2, 0xFF9C9CA2, 0xFF5E5E64, 0xE0262629)
+
+val OceanLight = pano(false, 0xFFE6F2F3, 0xFFFFFFFF, 0xFFE1EEEF, 0xFF0B1E22, 0xFF55707A, 0xFF9FB5BA, 0xEBFFFFFF)
+val OceanDark = pano(true, 0xFF051518, 0xFF0E2227, 0xFF173238, 0xFFE8F5F6, 0xFF88A5AB, 0xFF486369, 0xE0102429)
+
+val ForestLight = pano(false, 0xFFEBF1EB, 0xFFFFFFFF, 0xFFE6EDE6, 0xFF101C14, 0xFF5D7062, 0xFFA5B4A8, 0xEBFFFFFF)
+val ForestDark = pano(true, 0xFF0A130D, 0xFF142019, 0xFF1F2E25, 0xFFECF4EE, 0xFF8FA595, 0xFF506556, 0xE016231B)
+
+/** Kum: sıcak bej gündüz, kahve tonlu gece. */
+val SandLight = pano(false, 0xFFF3EEE5, 0xFFFFFCF6, 0xFFEFE8DC, 0xFF1D1912, 0xFF75695A, 0xFFB7AC9C, 0xEBFFFCF6)
+val SandDark = pano(true, 0xFF14110D, 0xFF211D17, 0xFF2E2921, 0xFFF6F1E8, 0xFFA59A8B, 0xFF625A4E, 0xE0231F19)
+
+val WineLight = pano(false, 0xFFF4ECEE, 0xFFFFFFFF, 0xFFF0E6E9, 0xFF22101A, 0xFF7A5D66, 0xFFBCA5AC, 0xEBFFFFFF)
+val WineDark = pano(true, 0xFF15090D, 0xFF231218, 0xFF321C23, 0xFFF7ECEF, 0xFFAD9199, 0xFF6A5058, 0xE0261419)
+
+/** Seçilen paletin gündüz ya da gece renkleri. */
+fun paletteColors(palette: ColorPalette, dark: Boolean): PanoColors = when (palette) {
+    ColorPalette.Classic -> if (dark) DarkPano else LightPano
+    ColorPalette.Byd -> if (dark) BydDark else BydLight
+    ColorPalette.Navy -> if (dark) NavyDark else NavyLight
+    ColorPalette.Graphite -> if (dark) GraphiteDark else GraphiteLight
+    ColorPalette.Ocean -> if (dark) OceanDark else OceanLight
+    ColorPalette.Forest -> if (dark) ForestDark else ForestLight
+    ColorPalette.Sand -> if (dark) SandDark else SandLight
+    ColorPalette.Wine -> if (dark) WineDark else WineLight
+}
+
 object Accent {
     val Blue = Color(0xFF0A84FF)
     val Green = Color(0xFF30D158)
@@ -89,7 +149,7 @@ fun PanoTheme(style: StyleSettings, content: @Composable () -> Unit) {
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    val colors = if (dark) DarkPano else LightPano
+    val colors = paletteColors(style.palette, dark)
     val font = if (style.font == FontChoice.Inter) Inter else FontFamily.Default
     CompositionLocalProvider(LocalPano provides colors, LocalStyle provides style, LocalAutoTheme provides auto) {
         MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
