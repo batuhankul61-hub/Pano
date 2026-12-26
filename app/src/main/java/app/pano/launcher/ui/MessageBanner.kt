@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +47,8 @@ import app.pano.launcher.Launch
 import app.pano.launcher.messages.IncomingMessage
 import app.pano.launcher.messages.MessageHub
 import app.pano.launcher.settings.LocalStyle
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 import kotlinx.coroutines.delay
@@ -99,7 +100,7 @@ fun MessageBanner(start: Dp = 0.dp, end: Dp = 0.dp, top: Dp = 0.dp, portraitAwar
 private fun BannerCard(msg: IncomingMessage) {
     val colors = LocalPano.current
     val context = LocalContext.current
-    val shape = RoundedCornerShape(30.dp)
+    val shape = corner(Corner.Panel, 30.dp)
     Row(
         Modifier
             .padding(top = 22.dp)
@@ -146,7 +147,7 @@ private fun SourceIcon(packageName: String) {
         AppIcon(packageName, launcherClass, 76.dp)
     } else {
         Box(
-            Modifier.size(76.dp).clip(RoundedCornerShape(20.dp)).background(Accent.Green),
+            Modifier.size(76.dp).clip(corner(Corner.Control, 20.dp)).background(Accent.Green),
             contentAlignment = Alignment.Center,
         ) {
             Icon(PanoIcons.Message, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(40.dp))

@@ -56,6 +56,9 @@ import app.pano.launcher.settings.Settings
 import app.pano.launcher.settings.ThemeMode
 import app.pano.launcher.system.QuickControls
 import app.pano.launcher.system.ScreenOff
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
+import app.pano.launcher.ui.theme.fillColor
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.ui.theme.activeColor
@@ -277,7 +280,7 @@ private fun SeatLevels(icon: ImageVector, label: String, level: Int, enabled: Bo
 private fun QuickCard(modifier: Modifier, content: @Composable () -> Unit) {
     val c = LocalPano.current
     Column(
-        modifier.clip(RoundedCornerShape(24.dp)).background(c.raised).padding(horizontal = 22.dp, vertical = 18.dp),
+        modifier.clip(corner(Corner.Tile, 24.dp)).background(c.raised).padding(horizontal = 22.dp, vertical = 18.dp),
     ) { content() }
 }
 
@@ -297,7 +300,7 @@ private fun QuickTile(
 ) {
     val c = LocalPano.current
     Row(
-        modifier.height(112.dp).clip(RoundedCornerShape(24.dp)).background(c.raised)
+        modifier.height(112.dp).clip(corner(Corner.Tile, 24.dp)).background(c.raised)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .semantics(mergeDescendants = true) { contentDescription = "$title: $status" }
             .padding(horizontal = 20.dp),
@@ -322,13 +325,13 @@ private fun QuickTile(
 private fun QuickSegmented(options: List<String>, selected: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
     val c = LocalPano.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(4.dp),
+        Modifier.fillMaxWidth().clip(corner(Corner.Control, 20.dp)).background(c.card).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, label ->
             val sel = i == selected
             Box(
-                Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(16.dp))
+                Modifier.weight(1f).height(64.dp).clip(corner(Corner.Control, 16.dp))
                     .background(if (sel) activeColor() else Color.Transparent)
                     .then(if (enabled && !sel) Modifier.clickable(role = Role.RadioButton) { onSelect(i) } else Modifier),
                 contentAlignment = Alignment.Center,
@@ -349,7 +352,7 @@ private fun BrightnessRow(value: Int, min: Int, max: Int, onChange: (Int) -> Uni
     var percent by remember { mutableIntStateOf(QuickControls.percentOf(value, min, max)) }
     LaunchedEffect(value) { percent = QuickControls.percentOf(value, min, max) }
     val shown by animateFloatAsState(percent / 100f, tween(120), label = "parlaklık")
-    val shape = RoundedCornerShape(24.dp)
+    val shape = corner(Corner.Tile, 24.dp)
     fun set(p: Int) {
         val np = p.coerceIn(0, 100)
         if (np == percent) return
@@ -375,11 +378,11 @@ private fun BrightnessRow(value: Int, min: Int, max: Int, onChange: (Int) -> Uni
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(c.card)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(RoundedCornerShape(7.dp)).background(c.text))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(RoundedCornerShape(7.dp)).background(fillColor()))
             }
             Box(
                 Modifier.offset(x = (maxWidth - 32.dp) * shown).size(32.dp).clip(CircleShape)
-                    .background(c.text).border(3.dp, c.raised, CircleShape),
+                    .background(fillColor()).border(3.dp, c.raised, CircleShape),
             )
         }
         Text(

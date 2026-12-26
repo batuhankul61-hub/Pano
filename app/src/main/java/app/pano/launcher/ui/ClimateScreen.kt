@@ -8,6 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
+import app.pano.launcher.ui.theme.onLinkColor
 import app.pano.launcher.ui.theme.linkColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +121,7 @@ private fun ZonePanel(
             if (badge != null) {
                 Text(
                     badge, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(colors.raised).padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.clip(corner(Corner.Chip, 12.dp)).background(colors.raised).padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }
@@ -132,7 +135,7 @@ private fun ZonePanel(
             TempStepButton(PanoIcons.ChevronUp, "$title sıcaklığını artır", onUp)
             Text(
                 shortTemp(temp),
-                color = tempColor(temp, colors.text), fontSize = 108.sp, fontWeight = FontWeight.Light,
+                color = tempColor(temp, colors.text), fontSize = 108.sp, fontWeight = if (colors.hyper) FontWeight.Bold else FontWeight.Light,
                 letterSpacing = (-108 * 0.035f).sp, lineHeight = 108.sp, maxLines = 1, softWrap = false,
                 textAlign = TextAlign.Center,
                 // Eşit genişlikli rakamlar: 21° ↔ 22,5° geçişinde rakamlar zıplamasın.
@@ -154,7 +157,7 @@ private fun TempStepButton(icon: ImageVector, label: String, onClick: () -> Unit
     val colors = LocalPano.current
     Box(
         Modifier.widthIn(max = 260.dp).fillMaxWidth().height(84.dp)
-            .clip(RoundedCornerShape(26.dp)).background(colors.raised)
+            .clip(corner(Corner.Control, 26.dp)).background(colors.raised)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -238,7 +241,7 @@ private fun CenterPanel(climate: ClimateState, modifier: Modifier) {
 private fun ModeTile(label: String, icon: ImageVector, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = LocalPano.current
     Column(
-        modifier.height(124.dp).clip(RoundedCornerShape(22.dp)).background(if (on) activeColor() else colors.raised)
+        modifier.height(124.dp).clip(corner(Corner.Control, 22.dp)).background(if (on) activeColor() else colors.raised)
             .clickable(role = Role.Switch, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -265,10 +268,10 @@ private fun ToggleTile(
 ) {
     val colors = LocalPano.current
     val bg by animateColorAsState(if (on) linkColor() else colors.raised, tween(180), label = "tileBg")
-    val fg by animateColorAsState(if (on) Color.White else colors.text, tween(180), label = "tileFg")
-    val sub by animateColorAsState(if (on) Color.White.copy(alpha = 0.8f) else colors.secondary, tween(180), label = "tileSub")
+    val fg by animateColorAsState(if (on) onLinkColor() else colors.text, tween(180), label = "tileFg")
+    val sub by animateColorAsState(if (on) onLinkColor().copy(alpha = 0.8f) else colors.secondary, tween(180), label = "tileSub")
     Column(
-        modifier.height(118.dp).clip(RoundedCornerShape(24.dp)).background(bg)
+        modifier.height(118.dp).clip(corner(Corner.Tile, 24.dp)).background(bg)
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
             .semantics { contentDescription = description }
             .padding(horizontal = 18.dp, vertical = 16.dp),

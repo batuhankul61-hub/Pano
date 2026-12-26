@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pano.launcher.phone.PhoneBook
 import app.pano.launcher.phone.PhoneCall
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.LocalPano
 
 /** Arama düğmesinin yeşili (iOS / CarPlay ile aynı). */
@@ -218,7 +220,7 @@ private fun CallRow(
 ) {
     val c = LocalPano.current
     Row(
-        Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth().height(84.dp).clip(corner(Corner.Control, 18.dp))
             .clickable(role = Role.Button, onClickLabel = "Ara", onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -287,7 +289,7 @@ private fun Dialer(number: String, onNumber: (String) -> Unit, onCall: () -> Uni
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (digit, letters) ->
                         Column(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(c.raised)
+                            Modifier.weight(1f).fillMaxHeight().clip(corner(Corner.Control, 20.dp)).background(c.raised)
                                 .combinedClickable(
                                     role = Role.Button,
                                     // 0'a basılı tutmak "+" yazar (uluslararası numara).

@@ -1029,7 +1029,7 @@ internal fun ManeuverCard(
 
 /** Şerit okları: kullanılacak şeritler beyaz, diğerleri soluk; aralarında ince ayraç. */
 @Composable
-private fun LaneStrip(lanes: List<Lane>, modifier: Modifier) {
+internal fun LaneStrip(lanes: List<Lane>, modifier: Modifier) {
     Row(
         modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.2f))
             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1146,7 +1146,7 @@ internal fun NavScreen(modifier: Modifier, onClose: () -> Unit) {
     // Uzun basılan kısayol: "Değiştir / Kaldır" gösterilir.
     var menuFor by remember { mutableStateOf<Shortcut?>(null) }
     // Şarj istasyonu listesi: chargers null = yükleniyor.
-    var charging by remember { mutableStateOf(false) }
+    var charging by remember { mutableStateOf(AppSheet.takeNavCharging()) }
     var chargers by remember { mutableStateOf<List<app.pano.launcher.navigation.Place>?>(null) }
     var chargeError by remember { mutableStateOf<String?>(null) }
 
@@ -1192,7 +1192,7 @@ internal fun NavScreen(modifier: Modifier, onClose: () -> Unit) {
             SearchField(
                 query,
                 onChange = { query = it; forceSearch = true; menuFor = null; if (pickFor == null) charging = false },
-                autoFocus = s == null || pickFor != null,
+                autoFocus = (s == null && !charging) || pickFor != null,
             )
             val typing = query.trim().length >= 2
             val pick = pickFor

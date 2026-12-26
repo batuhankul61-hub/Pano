@@ -68,6 +68,9 @@ import app.pano.launcher.settings.MapTextSize
 import app.pano.launcher.settings.RouteColor
 import app.pano.launcher.settings.Settings
 import app.pano.launcher.settings.ThemeMode
+import app.pano.launcher.settings.VisualTheme
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.linkColor
@@ -136,7 +139,7 @@ private fun SectionList(selected: SettingsSection, onSelect: (SettingsSection) -
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsSection.entries.forEach { s ->
             val isSel = s == selected
-            val shape = RoundedCornerShape(20.dp)
+            val shape = corner(Corner.Control, 20.dp)
             Row(
                 Modifier.fillMaxWidth().height(64.dp)
                     .then(if (isSel) Modifier.surface(shape, colors.card, colors.isDark, colors.hairline, elevation = 8.dp) else Modifier.clip(shape))
@@ -254,6 +257,12 @@ private fun AppearanceSection(openDeveloper: () -> Unit) {
         }
     }
     Group("Tema ve renk") {
+        OptionRow("Görsel tema") {
+            Segmented(VisualTheme.entries.map { it.label }, style.look.ordinal, { i ->
+                Settings.update { it.copy(look = VisualTheme.entries[i]) }
+            }, Modifier.width(680.dp))
+        }
+        Divider()
         OptionRow("Tema") {
             Segmented(ThemeMode.entries.map { it.label }, style.theme.ordinal, { i ->
                 Settings.update { it.copy(theme = ThemeMode.entries[i]) }
@@ -301,7 +310,7 @@ private fun AppearanceSection(openDeveloper: () -> Unit) {
     }
     Box(
         Modifier.fillMaxWidth().height(64.dp)
-            .surface(RoundedCornerShape(22.dp), colors.card, colors.isDark, colors.hairline)
+            .surface(corner(Corner.Control, 22.dp), colors.card, colors.isDark, colors.hairline)
             .clickable(role = Role.Button) { Settings.resetStyles() },
         contentAlignment = Alignment.Center,
     ) {
@@ -350,7 +359,7 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
             modifier = Modifier.padding(start = 20.dp, bottom = 10.dp),
         )
         Column(
-            Modifier.fillMaxWidth().surface(RoundedCornerShape(26.dp), colors.card, colors.isDark, colors.hairline),
+            Modifier.fillMaxWidth().surface(corner(Corner.Control, 26.dp), colors.card, colors.isDark, colors.hairline),
             content = content,
         )
     }
@@ -390,7 +399,7 @@ private fun AssistantKeySettings() {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 textStyle = TextStyle(color = colors.text, fontSize = 18.sp),
                 cursorBrush = SolidColor(colors.text),
-                modifier = Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(16.dp)).background(colors.raised)
+                modifier = Modifier.weight(1f).height(60.dp).clip(corner(Corner.Control, 16.dp)).background(colors.raised)
                     .semantics { contentDescription = "Gemini API anahtarı" },
                 decorationBox = { field ->
                     Box(Modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
@@ -499,7 +508,7 @@ private fun AssistantLogSettings() {
         androidx.compose.runtime.LaunchedEffect(text) { scroll.scrollTo(scroll.maxValue) }
         Box(
             Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp).fillMaxWidth().height(380.dp)
-                .clip(RoundedCornerShape(16.dp)).background(colors.raised)
+                .clip(corner(Corner.Control, 16.dp)).background(colors.raised)
                 .verticalScroll(scroll).padding(16.dp),
         ) {
             Text(
@@ -525,7 +534,7 @@ private fun clipboardText(context: android.content.Context): String? = runCatchi
 private fun SmallButton(label: String, enabled: Boolean, color: Color, onClick: () -> Unit) {
     val colors = LocalPano.current
     Box(
-        Modifier.height(60.dp).clip(RoundedCornerShape(16.dp)).background(colors.raised)
+        Modifier.height(60.dp).clip(corner(Corner.Control, 16.dp)).background(colors.raised)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -729,7 +738,7 @@ private fun UpdateSettings() {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 textStyle = TextStyle(color = colors.text, fontSize = 18.sp),
                 cursorBrush = SolidColor(colors.text),
-                modifier = Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(16.dp)).background(colors.raised)
+                modifier = Modifier.weight(1f).height(60.dp).clip(corner(Corner.Control, 16.dp)).background(colors.raised)
                     .semantics { contentDescription = "GitHub erişim anahtarı" },
                 decorationBox = { field ->
                     Box(Modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pano.launcher.system.VolumeHudOverlay
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.LocalPano
 import kotlin.math.roundToInt
 
@@ -51,7 +52,7 @@ fun SideVolumeHud() {
         tween(if (VolumeHudOverlay.visible.value) 0 else VolumeHudOverlay.EXIT_MS.toInt()), label = "ses-barı",
     )
     // Pencere BYD barından yanlarda 20, üst/altta 6 px taşıyor; kart kenarları taşmada.
-    val shape = RoundedCornerShape(28.dp)
+    val shape = corner(Corner.Panel, 28.dp)
     Box(
         Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }
             .then(
@@ -94,7 +95,7 @@ private fun VolumeSlider(s: VolumeHudOverlay.Slider, icon: androidx.compose.ui.g
         )
         Box(
             Modifier.padding(top = 12.dp, bottom = 12.dp).weight(1f).width(56.dp)
-                .clip(RoundedCornerShape(20.dp)).background(track)
+                .clip(corner(Corner.Control, 20.dp)).background(track)
                 .semantics { contentDescription = "${s.title.value} %$percent" }
                 .pointerInput(max) {
                     // Parmağın yüksekliği sesi belirler (aşağı sıfır, yukarı en yüksek).
@@ -115,7 +116,7 @@ private fun VolumeSlider(s: VolumeHudOverlay.Slider, icon: androidx.compose.ui.g
                 },
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Box(Modifier.fillMaxWidth().fillMaxHeight(fraction).clip(RoundedCornerShape(20.dp)).background(fill))
+            Box(Modifier.fillMaxWidth().fillMaxHeight(fraction).clip(corner(Corner.Control, 20.dp)).background(fill))
             // Simge dolgunun üstündeyse ters renkte okunur.
             val iconOnFill = fraction > 0.16f
             Icon(

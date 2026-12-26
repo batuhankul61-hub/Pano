@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pano.launcher.settings.DockStyle
 import app.pano.launcher.settings.LocalStyle
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.activeColor
@@ -96,7 +98,7 @@ fun PanoCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalPano.current
-    var m = modifier.surface(RoundedCornerShape(30.dp), colors.card, colors.isDark, colors.hairline)
+    var m = modifier.surface(corner(Corner.Panel, 30.dp), colors.card, colors.isDark, colors.hairline)
     if (onClick != null) m = m.clickable(onClick = onClick)
     Column(m.padding(padding), content = content)
 }
@@ -135,7 +137,7 @@ fun DockItem(
     val base = modifier
         .width(96.dp)
         .height(72.dp)
-        .clip(RoundedCornerShape(22.dp))
+        .clip(corner(Corner.Control, 22.dp))
         .clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }
 
@@ -144,9 +146,9 @@ fun DockItem(
             Box(
                 Modifier
                     .size(66.dp)
-                    .border(2.5.dp, if (active) activeColor() else Color.Transparent, RoundedCornerShape(20.dp))
+                    .border(2.5.dp, if (active) activeColor() else Color.Transparent, corner(Corner.Control, 20.dp))
                     .padding(4.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(corner(Corner.Control, 16.dp))
                     .background(tileColor),
                 contentAlignment = Alignment.Center,
             ) {
@@ -154,7 +156,7 @@ fun DockItem(
             }
         }
     } else {
-        val accent = style.accent.color
+        val accent = style.accent.color ?: colors.accent
         val bg = when {
             !active -> Color.Transparent
             accent != null -> accent
@@ -162,7 +164,7 @@ fun DockItem(
         }
         val fg = when {
             !active -> colors.secondary
-            accent != null -> Color.White
+            accent != null -> onActiveColor()
             else -> colors.text
         }
         Box(base.background(bg), contentAlignment = Alignment.Center) {
@@ -185,7 +187,7 @@ fun RoundIconButton(
     Box(
         Modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(if (LocalPano.current.corners != null) corner(Corner.Control, size / 2) else CircleShape)
             .background(background)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
@@ -202,9 +204,9 @@ fun PillToggle(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(corner(Corner.Control, 26.dp))
             .background(if (on) activeColor() else colors.card)
-            .border(1.dp, if (on) Color.Transparent else colors.hairline, RoundedCornerShape(26.dp))
+            .border(1.dp, if (on) Color.Transparent else colors.hairline, corner(Corner.Control, 26.dp))
             .clickable(role = Role.Switch, onClick = onClick)
             .padding(horizontal = 26.dp),
         contentAlignment = Alignment.Center,
@@ -221,7 +223,7 @@ fun PanoSwitch(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
             .width(64.dp)
             .height(38.dp)
             .clip(RoundedCornerShape(19.dp))
-            .background(if (checked) Accent.Green else Accent.SwitchOff)
+            .background(if (checked) LocalPano.current.accent?.let { activeColor() } ?: Accent.Green else Accent.SwitchOff)
             .clickable(role = Role.Switch) { onChange(!checked) }
             .semantics { contentDescription = label }
             .padding(3.dp),
@@ -236,26 +238,32 @@ fun PanoSwitch(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalPano.current
     Row(
-        modifier.clip(RoundedCornerShape(16.dp)).background(colors.raised).padding(4.dp),
+        modifier.clip(corner(Corner.Control, 16.dp)).background(colors.raised).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, label ->
             val isSel = i == selected
-            val segShape = RoundedCornerShape(12.dp)
+            // Vurgusu olan temada seçili parça vurgu renginde (kabarık zemin zaten beyaz).
+            val segmentColor = when {
+                colors.accent != null -> activeColor()
+                colors.isDark -> Color(0xFF3A3A3E)
+                else -> Color.White
+            }
+            val segShape = corner(Corner.Chip, 12.dp)
             Box(
                 Modifier
                     .weight(1f)
                     .height(48.dp)
                     .then(
                         if (isSel) Modifier.shadow(if (colors.isDark) 0.dp else 4.dp, segShape)
-                            .background(if (colors.isDark) Color(0xFF3A3A3E) else Color.White, segShape)
+                            .background(segmentColor, segShape)
                         else Modifier,
                     )
                     .clip(segShape)
                     .clickable(role = Role.RadioButton) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (isSel) colors.text else colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(label, color = if (isSel) (if (colors.accent != null) onActiveColor() else colors.text) else colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

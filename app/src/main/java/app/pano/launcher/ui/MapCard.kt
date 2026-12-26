@@ -40,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
@@ -53,6 +55,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import app.pano.launcher.Launch
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.MapContrast
+import app.pano.launcher.settings.MapNightStyle
+import app.pano.launcher.settings.MapStyle
 import app.pano.launcher.settings.RouteColor
 import app.pano.launcher.settings.Settings
 import org.maplibre.android.style.expressions.Expression
@@ -69,6 +73,9 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.style.layers.BackgroundLayer
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -77,6 +84,7 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.android.location.LocationComponent
 import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.OnLocationCameraTransitionListener
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -178,11 +186,24 @@ class MapHolder internal constructor(val view: MapView) {
     /** Kaydırma / yakınlaştırma jestleri açık mı (yalnızca Ufuk düzeninde). */
     internal var interactive = false
     internal var gestureListenerAdded = false
+    /** Gece stili yarım kaldıysa yeniden yükler (bkz. LiveMap); gerekmiyorsa null. */
+    internal var restyle: (() -> Unit)? = null
+    /** İlk stil yüklendi mi; öncesinde harita açık renk boş zemindir. */
+    internal val ready = mutableStateOf(false)
     /** Son kullanılan kenar boşlukları; "Ortala" kamerayı bunlarla yeniden kurar. */
     internal var lastBottomInset = 0.33f
     internal var lastEndInset = 0f
+    /** Harita ufka uzanan eğik zemin olarak çiziliyor (Gece Ufku). */
+    internal var horizon = false
+    /** Haritanın solunda panellerin kapladığı pay (oran); araç görünen kısmın ortasına kayar. */
+    internal var startInset = 0f
+    /** GPS'in bildirdiği gidiş yönü (derece); araç hareket etmeden bilinmez. */
+    internal val heading = mutableStateOf<Float?>(null)
+    /** Haritaya iletilen son konum. */
+    internal val position = mutableStateOf<LatLng?>(null)
     /** Kullanıcı haritayı elle kaydırdı ya da yakınlaştırdı: kamera aracı izlemiyor. */
     internal val freeCamera = mutableStateOf(false)
+    internal val locationActive = mutableStateOf(false)
     /** Haritada uzun basılan nokta (yalnızca jestler açıkken). */
     internal val pressed = mutableStateOf<LatLng?>(null)
     /** Kamera her kıpırdadığında artar; uzun basılan noktanın iğnesi yerini buna göre günceller. */
@@ -196,6 +217,18 @@ class MapHolder internal constructor(val view: MapView) {
 class MapControls internal constructor(private val holder: MapHolder) {
     /** Harita elle oynatıldı mı (Ortala düğmesi bunu gösterir). */
     val isFree: Boolean get() = holder.freeCamera.value
+
+    /** Konum katmanı açık mı (izin var ve harita aracı izleyebiliyor). */
+    val hasLocation: Boolean get() = holder.locationActive.value
+
+    /** Gidiş yönü (derece, kuzey = 0); bilinmiyorsa null. */
+    /** Haritanın ilk stili yüklendi mi. */
+    val ready: Boolean get() = holder.ready.value
+
+    val heading: Float? get() = holder.heading.value
+
+    /** Son bilinen konum; yoksa null. */
+    val position: LatLng? get() = holder.position.value
 
     fun zoomIn() = zoom(1.0)
     fun zoomOut() = zoom(-1.0)
@@ -302,6 +335,10 @@ internal fun LiveMap(
     endInset: Float = 0f,
     /** Kaydırma ve sıkıştırarak yakınlaştırma. Kapalıyken harita yalnızca gösterir (Klasik, CarPlay). */
     interactive: Boolean = false,
+    /** Eğik, gidiş yönüne dönük, 3B binalı zemin haritası (Gece Ufku). */
+    horizon: Boolean = false,
+    /** Haritanın solunu örten panellerin payı (oran); yalnızca [horizon] ile. */
+    startInset: Float = 0f,
 ) {
     val context = LocalContext.current
     val holder = checkNotNull(LocalMapHolder.current) { "LiveMap, ProvideMapHolder içinde kullanılmalı" }
@@ -312,16 +349,38 @@ internal fun LiveMap(
 
     val settings = LocalStyle.current
     val styleUrl = if (dark) settings.mapNight.url else settings.map.dayUrl
-    val look = MapLook(dark, settings.mapContrast == MapContrast.High, settings.mapText.scale)
+    // Temanın harita zemini yalnızca sade stillerde; Renkli/Parlak/Lacivert seçildiyse kendi rengi kalır.
+    val pano = LocalPano.current
+    val plain = if (dark) settings.mapNight == MapNightStyle.Dark else settings.map == MapStyle.Clean
+    val land = pano.map?.takeIf { plain }
+    val water = land?.let { lerp(it, pano.accent ?: it, 0.22f) }
+    // Gece Ufku paleti dikeyde de aynı gece şehri renklerini kullanır; ufka uzanan kamera yalnız yatayda.
+    val night = when {
+        !dark -> null
+        pano.horizon -> HorizonCity
+        pano.panorama -> PanoramaCity
+        pano.hyper -> HyperCity
+        else -> null
+    }
+    val look = MapLook(
+        dark, settings.mapContrast == MapContrast.High, settings.mapText.scale, land?.toArgb(), water?.toArgb(),
+        night = night,
+    )
     // Stil ve görünüm ayarı birlikte anahtar: biri değişince stil yeniden yüklenip ayar uygulanır.
     val styleKey = "$styleUrl|$look"
     val routeColor = settings.routeColor
-    LaunchedEffect(styleKey, showLocation, bottomInset, endInset, interactive) {
+    LaunchedEffect(locationMap) { holder.locationActive.value = locationMap != null }
+    LaunchedEffect(styleKey, showLocation, bottomInset, endInset, interactive, startInset) {
         mapView.getMapAsync { map ->
             holder.map = map
             holder.interactive = interactive
             holder.lastBottomInset = bottomInset
             holder.lastEndInset = endInset
+            if (holder.horizon != horizon || holder.startInset != startInset) {
+                holder.horizon = horizon
+                holder.startInset = startInset
+                holder.cameraPhase = null // eğim ve yakınlık yeni görünüme göre yeniden kurulsun
+            }
             map.uiSettings.apply {
                 setAllGesturesEnabled(interactive)
                 if (interactive) {
@@ -337,12 +396,16 @@ internal fun LiveMap(
             // Kartın altındaki panel haritanın bir kısmını kapatıyor; merkezi görünen kısma kaydır.
             // Yeniden takılan harita henüz ölçülmemiş olabilir, bu yüzden yerleşimden sonra ayarlanıyor.
             mapView.post {
-                map.setPadding(0, 0, (mapView.width * endInset).toInt(), (mapView.height * bottomInset).toInt())
+                val preview = PanoNav.state.value?.phase == NavPhase.Preview
+                val top = if (horizon && !preview) mapView.height * (1f - bottomInset) * HORIZON_TOP_PADDING else 0f
+                val start = if (horizon && !preview) mapView.width * startInset else 0f
+                map.setPadding(start.toInt(), top.toInt(), (mapView.width * endInset).toInt(), (mapView.height * bottomInset).toInt())
                 map.triggerRepaint() // yeniden takılan yüzey boş kalmasın
             }
             // Parmakla oynatılınca araç takibi bırakılır; "Ortala" geri getirir.
             if (!holder.gestureListenerAdded) {
                 holder.gestureListenerAdded = true
+                mapView.addOnDidFinishLoadingStyleListener { mapView.post { holder.restyle?.invoke() } }
                 map.addOnCameraMoveStartedListener { reason ->
                     if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && holder.interactive) {
                         holder.freeCamera.value = true
@@ -372,16 +435,32 @@ internal fun LiveMap(
             holder.locationRequested = showLocation
             holder.locationOn = false
             locationMap = null
-            map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
+            val onStyle = Style.OnStyleLoaded { style ->
+                holder.ready.value = true
                 applyLook(style, look)
-                if (showLocation && enableLocation(context, map, style)) {
+                if (showLocation && enableLocation(context, map, style, night?.arrow)) {
                     holder.locationOn = true
                     locationMap = map
                 }
                 // Stil değişince katmanlar silinir; rota varsa yeniden çiz.
-                drawRoute(style, PanoNav.state.value?.route, Settings.state.value.routeColor)
+                drawRoute(style, PanoNav.state.value?.route, Settings.state.value.routeColor, night)
                 holder.cameraPhase = null
+                // Konum yokken aşağıdaki etki yeniden çalışmaz; eğim burada kurulur ya da ufuktan kalan eğim sıfırlanır.
+                if (!holder.locationOn && (horizon || map.cameraPosition.tilt > 0)) mapView.post { recenterMap(holder) }
             }
+            // Açılışta stil art arda iki kez istenebiliyor; ilkinin geciken "yüklendi" olayı geri çağrımı
+            // harcarsa gece şehri uygulanmamış (gri) kalır. O zaman stil bir kez daha yüklenir.
+            holder.restyle = if (look.night == null || look.land == null) null else {
+                {
+                    val style = map.style
+                    if (style?.getSource("openmaptiles") != null && style.getLayer(BUILDINGS_3D) == null) {
+                        holder.restyle = null
+                        android.util.Log.i("PanoMap", "gece stili eksik, yeniden yükleniyor")
+                        map.setStyle(Style.Builder().fromUri(styleUrl), onStyle)
+                    }
+                }
+            }
+            map.setStyle(Style.Builder().fromUri(styleUrl), onStyle)
         }
     }
 
@@ -389,10 +468,10 @@ internal fun LiveMap(
     val nav by PanoNav.state.collectAsState()
     val route = nav?.route
     val phase = nav?.phase
-    LaunchedEffect(route, phase, locationMap, endInset, routeColor) {
+    LaunchedEffect(route, phase, locationMap, endInset, routeColor, horizon, night, startInset) {
         mapView.getMapAsync { map ->
             val style = map.style?.takeIf { it.isFullyLoaded } ?: return@getMapAsync
-            drawRoute(style, route, routeColor)
+            drawRoute(style, route, routeColor, night)
             applyNavCamera(holder, map, mapView, route, phase, bottomInset, endInset)
         }
     }
@@ -404,6 +483,9 @@ internal fun LiveMap(
         if (currentMap == null) return@DisposableEffect onDispose {}
         val stop = startLocationUpdates(context) { location ->
             currentMap.locationComponent.forceLocationUpdate(location)
+            holder.position.value = LatLng(location.latitude, location.longitude)
+            // Dururken GPS yönü savrulur; yalnızca hareket hâlindeyken okunur, durunca son yön kalır.
+            if (location.hasBearing() && location.speed > 1f) holder.heading.value = location.bearing
         }
         onDispose { stop() }
     }
@@ -419,31 +501,36 @@ private const val ROUTE_LINE = "pano-route-line"
 private const val LOCATION_BOTTOM_LAYER = "mapbox-location-shadow-layer"
 
 /** Rotayı haritaya çizer; [route] null ise siler. */
-private fun drawRoute(style: Style, route: Route?, color: RouteColor) {
+private fun drawRoute(style: Style, route: Route?, color: RouteColor, night: CityPalette? = null) {
     if (route == null) {
         style.removeLayer(ROUTE_LINE)
         style.removeLayer(ROUTE_CASING)
         style.removeSource(ROUTE_SOURCE)
         return
     }
+    // Gece temalarında rota sahnenin ışığı; kullanıcı başka renk seçtiyse onunki kalır.
+    val own = night?.takeIf { color == RouteColor.Blue }
+    val casingColor = own?.routeGlow ?: color.casing
+    val lineColor = own?.route ?: color.line
     val line = LineString.fromLngLats(route.lats.indices.map { Point.fromLngLat(route.lons[it], route.lats[it]) })
     val source = style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)
     if (source != null) {
         source.setGeoJson(line)
-        style.getLayer(ROUTE_CASING)?.setProperties(PropertyFactory.lineColor(color.casing))
-        style.getLayer(ROUTE_LINE)?.setProperties(PropertyFactory.lineColor(color.line))
+        style.getLayer(ROUTE_CASING)?.setProperties(PropertyFactory.lineColor(casingColor))
+        style.getLayer(ROUTE_LINE)?.setProperties(PropertyFactory.lineColor(lineColor))
         return
     }
     style.addSource(GeoJsonSource(ROUTE_SOURCE, line))
     val casing = LineLayer(ROUTE_CASING, ROUTE_SOURCE).withProperties(
-        PropertyFactory.lineColor(color.casing),
-        PropertyFactory.lineWidth(12f),
+        PropertyFactory.lineColor(casingColor),
+        if (night != null) PropertyFactory.lineWidth(byZoom(10f, 38f)) else PropertyFactory.lineWidth(12f),
+        PropertyFactory.lineBlur(if (night != null) 14f else 0f), // yola düşen yumuşak ışık
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
     )
     val top = LineLayer(ROUTE_LINE, ROUTE_SOURCE).withProperties(
-        PropertyFactory.lineColor(color.line),
-        PropertyFactory.lineWidth(7f),
+        PropertyFactory.lineColor(lineColor),
+        if (night != null) PropertyFactory.lineWidth(byZoom(5f, 18f)) else PropertyFactory.lineWidth(7f),
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
     )
@@ -456,8 +543,53 @@ private fun drawRoute(style: Style, route: Route?, color: RouteColor) {
     }
 }
 
+/** Kuş bakışı önizlemede ince, araca yakınken geniş çizgi. */
+private fun byZoom(far: Float, near: Float) = Expression.interpolate(
+    Expression.linear(), Expression.zoom(), Expression.stop(12f, far), Expression.stop(16.5f, near),
+)
+
 /** Haritanın okunabilirlik ayarları (Ayarlar > Harita). */
-private data class MapLook(val dark: Boolean, val highContrast: Boolean, val textScale: Float)
+private data class MapLook(
+    val dark: Boolean, val highContrast: Boolean, val textScale: Float,
+    /** Temanın kara ve su rengi (ARGB); null = stilin kendi rengi. */
+    val land: Int? = null, val water: Int? = null,
+    /** Gece temasının şehir renkleri ve 3B binaları; null = yok. */
+    val night: CityPalette? = null,
+)
+
+/** 3B binalı gece şehrinin renkleri (temaya göre). */
+private data class CityPalette(
+    val casing: String, val motorway: String, val major: String, val minor: String, val path: String, val rail: String,
+    val waterway: String, val water: String, val park: String, val label: String, val labelHalo: String,
+    val building: String, val buildingOpacity: Float,
+    /** Binalar tek yönden aydınlanır: çatı parlak, yüzler koyu (blok görünümü). */
+    val sideLight: Boolean,
+    val route: String, val routeGlow: String,
+    /** Araç oku; null = MapLibre'nin kendi oku. */
+    val arrow: Int? = null,
+)
+
+private val HorizonCity = CityPalette(
+    casing = "#0C1B2B", motorway = "#6E9CC4", major = "#4F7FA8", minor = "#2A4F70", path = "#12263A", rail = "#16293D",
+    waterway = "#12304A", water = "#0F2B45", park = "#0A2229", label = "#9DB4CA", labelHalo = "#07121E",
+    building = "#152C44", buildingOpacity = 0.8f, sideLight = false, route = "#FFB47A", routeGlow = "#7A4A26",
+)
+
+/** Panoramik: neredeyse siyah zeminde lacivert yollar, açık mavi çatılı bloklar, parlak mavi rota. */
+private val PanoramaCity = CityPalette(
+    casing = "#081226", motorway = "#2C5C9C", major = "#1D3F70", minor = "#142B4C", path = "#0C1A30", rail = "#0F2038",
+    waterway = "#0B2546", water = "#08203F", park = "#07172A", label = "#8FA9C8", labelHalo = "#050B16",
+    building = "#203C68", buildingOpacity = 0.94f, sideLight = true, route = "#4DB8FF", routeGlow = "#1456E0",
+    arrow = app.pano.launcher.R.drawable.ic_panorama_arrow,
+)
+
+/** HyperX: renksiz antrasit bloklar ve gri yollar; su da nötr (kırmızıyla karışınca kahverengi oluyordu), tek renk kırmızı rota. */
+private val HyperCity = CityPalette(
+    casing = "#0D0E12", motorway = "#5A5D69", major = "#424550", minor = "#2A2C34", path = "#191A20", rail = "#1C1D23",
+    waterway = "#14171D", water = "#12151B", park = "#0E1013", label = "#9A9CA8", labelHalo = "#08080B",
+    building = "#30323B", buildingOpacity = 0.94f, sideLight = true, route = "#FF2A45", routeGlow = "#B00020",
+    arrow = app.pano.launcher.R.drawable.ic_hyper_arrow,
+)
 
 /** Rota dışındaki yol katmanları değil (raylar, iskeleler, düşük yakınlıktaki silik yollar). */
 private fun isRoadLayer(id: String) =
@@ -471,6 +603,10 @@ private fun c(hex: String) = Expression.color(android.graphics.Color.parseColor(
  * yazılar zıt renkli kalın kenarlıkla çizilir. Bir katman beklenmedik biçimdeyse olduğu gibi bırakılır.
  */
 private fun applyLook(style: Style, look: MapLook) {
+    if (look.land != null && look.water != null) {
+        tintGround(style, look.land, look.water, look.dark)
+        look.night?.let { nightCity(style, it) }
+    }
     if (!look.highContrast && look.textScale == 1f) return
     val d = look.dark
     for (layer in style.layers) runCatching {
@@ -511,6 +647,87 @@ private fun applyLook(style: Style, look: MapLook) {
     }
 }
 
+/** Kara, su ve binaları temanın rengine boyar; yollar ve yazılar stilin kendi renginde kalır. */
+private fun tintGround(style: Style, land: Int, water: Int, dark: Boolean) {
+    val building = lerp(Color(land), if (dark) Color.White else Color.Black, 0.06f).toArgb()
+    for (layer in style.layers) runCatching {
+        when (layer) {
+            is BackgroundLayer -> layer.setProperties(PropertyFactory.backgroundColor(land))
+            is FillLayer -> when {
+                layer.sourceLayer == "water" -> layer.setProperties(PropertyFactory.fillColor(water))
+                layer.id.contains("residential") || layer.id.contains("pier") ->
+                    layer.setProperties(PropertyFactory.fillColor(land))
+                layer.sourceLayer == "building" -> layer.setProperties(PropertyFactory.fillColor(building))
+            }
+        }
+    }
+}
+
+/** Gece şehri: temanın renginde yollar, sönük yazılar, yakında 3B binalar. */
+private fun nightCity(style: Style, p: CityPalette) {
+    for (layer in style.layers) runCatching {
+        when (layer) {
+            is LineLayer -> when {
+                layer.sourceLayer == "transportation" && isRoadLayer(layer.id) -> layer.setProperties(
+                    PropertyFactory.lineColor(
+                        when {
+                            layer.id.contains("casing") -> p.casing
+                            layer.id.contains("motorway") -> p.motorway
+                            layer.id.contains("major") -> p.major
+                            layer.id.contains("path") -> p.path
+                            else -> p.minor
+                        },
+                    ),
+                )
+                layer.sourceLayer == "transportation" -> layer.setProperties(PropertyFactory.lineColor(p.rail))
+                layer.sourceLayer == "waterway" -> layer.setProperties(PropertyFactory.lineColor(p.waterway))
+            }
+            is FillLayer -> when {
+                layer.sourceLayer == "water" -> layer.setProperties(PropertyFactory.fillColor(p.water))
+                layer.id.contains("park") || layer.id.contains("wood") -> layer.setProperties(PropertyFactory.fillColor(p.park))
+                layer.sourceLayer == "building" -> layer.setProperties(PropertyFactory.visibility(Property.NONE))
+            }
+            is SymbolLayer -> layer.setProperties(
+                PropertyFactory.textColor(p.label), PropertyFactory.textHaloColor(p.labelHalo), PropertyFactory.textHaloWidth(1.4f),
+            )
+        }
+    }
+    if (style.getSource("openmaptiles") == null || style.getLayer(BUILDINGS_3D) != null) return
+    val buildings = FillExtrusionLayer(BUILDINGS_3D, "openmaptiles").apply {
+        sourceLayer = "building"
+        minZoom = 14f
+        setProperties(
+            PropertyFactory.fillExtrusionColor(p.building),
+            PropertyFactory.fillExtrusionHeight(Expression.coalesce(Expression.get("render_height"), Expression.literal(6))),
+            PropertyFactory.fillExtrusionBase(Expression.coalesce(Expression.get("render_min_height"), Expression.literal(0))),
+            PropertyFactory.fillExtrusionOpacity(p.buildingOpacity),
+            PropertyFactory.fillExtrusionVerticalGradient(true),
+        )
+    }
+    if (p.sideLight) runCatching {
+        style.light?.apply {
+            anchor = Property.ANCHOR_MAP
+            setColor("#FFFFFF")
+            intensity = 0.55f
+            position = org.maplibre.android.style.light.Position(1.3f, 210f, 28f)
+        }
+    }
+    // Yazılar ve rota binaların üstünde kalsın.
+    val firstLabel = style.layers.firstOrNull { it is SymbolLayer && it.sourceLayer == "transportation_name" }
+    if (firstLabel != null) style.addLayerBelow(buildings, firstLabel.id) else style.addLayer(buildings)
+}
+
+private const val BUILDINGS_3D = "pano-buildings-3d"
+
+/** Ufuk görünümünde araç noktasının üstünde kalan pay (harita boyunun oranı); büyüdükçe görüş ufka yaklaşır. */
+private const val HORIZON_TOP_PADDING = 0.62f
+
+/** Ufuk görünümünde aracın yere bastığı nokta (harita boyunun oranı): üst boşlukla altın ortası. */
+internal const val HORIZON_CAR_ANCHOR = (1f + HORIZON_TOP_PADDING) / 2f
+
+/** MapLibre'nin izin verdiği en büyük eğim. */
+private const val HORIZON_TILT = 60.0
+
 /**
  * Yazı boyutunu büyütür. Boyut çoğunlukla yakınlığa göre değişen bir ifade; yakınlık ifadesi
  * başka bir ifadenin içine konamadığı için çarpım yerine ifadedeki çıktı sayıları büyütülür.
@@ -539,13 +756,17 @@ private fun scaleTextSize(layer: SymbolLayer, scale: Float) {
  */
 private fun applyNavCamera(holder: MapHolder, map: MapLibreMap, view: MapView, route: Route?, phase: NavPhase?, bottomInset: Float, endInset: Float = 0f) {
     // endInset: haritanın sağında üstüne kart açılan kısım (oran); rota ve araç görünen kısma sığdırılır.
-    val key = "${phase}-${route?.hashCode()}-$endInset"
+    val key = "${phase}-${route?.hashCode()}-$endInset-${holder.startInset}"
     val right = (view.width * endInset).toInt()
     if (holder.cameraPhase == key) return
     holder.cameraPhase = key
     holder.freeCamera.value = false
     val location = if (holder.locationOn) map.locationComponent else null
     val h = view.height
+    if (holder.horizon) {
+        applyHorizonCamera(map, location, view, route, phase, bottomInset, right, (view.width * holder.startInset).toInt())
+        return
+    }
     when {
         phase == NavPhase.Preview && route != null -> {
             location?.cameraMode = CameraMode.NONE
@@ -570,6 +791,32 @@ private fun applyNavCamera(holder: MapHolder, map: MapLibreMap, view: MapView, r
     }
 }
 
+/** Gece Ufku: önizlemede rotaya tepeden bakış; diğer her durumda aracın arkasından ufka doğru. */
+private fun applyHorizonCamera(
+    map: MapLibreMap, location: LocationComponent?, view: MapView, route: Route?, phase: NavPhase?, bottomInset: Float, right: Int, left: Int,
+) {
+    val h = view.height
+    val bottom = (h * bottomInset).toInt()
+    if (phase == NavPhase.Preview && route != null) {
+        location?.cameraMode = CameraMode.NONE
+        location?.renderMode = RenderMode.NORMAL
+        map.setPadding(0, 0, 0, bottom)
+        val bounds = LatLngBounds.Builder().apply { route.lats.indices.forEach { include(LatLng(route.lats[it], route.lons[it])) } }.build()
+        val pad = (h * 0.14f).toInt()
+        map.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, 0.0, 0.0, pad, pad, pad + right, pad + bottom), 600)
+        return
+    }
+    map.setPadding(left, ((h - bottom) * HORIZON_TOP_PADDING).toInt(), right, bottom)
+    val zoom = if (phase == NavPhase.Active) 17.0 else 16.3
+    if (location == null) {
+        val now = map.cameraPosition
+        map.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(now).zoom(zoom).tilt(HORIZON_TILT).build()), 600)
+        return
+    }
+    location.renderMode = RenderMode.GPS
+    location.track(CameraMode.TRACKING_GPS, zoom, HORIZON_TILT)
+}
+
 /** Kamera modunu değiştirir; yakınlaştırma ve eğim geçiş bitince uygulanır (geçiş sırasında yok sayılıyor). */
 private fun LocationComponent.track(mode: Int, zoom: Double, tilt: Double) {
     setCameraMode(mode, object : OnLocationCameraTransitionListener {
@@ -582,13 +829,14 @@ private fun LocationComponent.track(mode: Int, zoom: Double, tilt: Double) {
 }
 
 @SuppressLint("MissingPermission")
-private fun enableLocation(context: Context, map: MapLibreMap, style: Style): Boolean {
+private fun enableLocation(context: Context, map: MapLibreMap, style: Style, arrow: Int?): Boolean {
     if (!hasLocationPermission(context)) return false
     return try {
         map.locationComponent.apply {
             activateLocationComponent(
                 LocationComponentActivationOptions.builder(context, style)
                     .useDefaultLocationEngine(false)
+                    .apply { if (arrow != null) locationComponentOptions(LocationComponentOptions.builder(context).gpsDrawable(arrow).build()) }
                     .build(),
             )
             isLocationComponentEnabled = true

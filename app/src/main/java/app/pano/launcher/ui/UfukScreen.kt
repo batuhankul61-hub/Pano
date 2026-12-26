@@ -95,6 +95,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import app.pano.launcher.navigation.formatDistance
 import app.pano.launcher.settings.LocalStyle
+import app.pano.launcher.ui.theme.themeContours
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
+import app.pano.launcher.ui.theme.fillColor
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.PanoColors
@@ -132,7 +136,7 @@ import java.util.Locale
 
 private val trLocale: Locale = Locale.forLanguageTag("tr-TR")
 
-private const val UfukMotionMs = 240
+internal const val UfukMotionMs = 240
 
 /** Araç sütununun genişliği (tasarım tuvalinde). */
 private val CarColumnWidth = 500.dp
@@ -181,7 +185,7 @@ private fun ufukDrivingLocked(): Boolean {
 }
 
 /** Haritanın üstünde açılan kart. */
-private enum class UfukPanel { Climate, Apps, Settings, Music, Nav, Phone, Quick }
+internal enum class UfukPanel { Climate, Apps, Settings, Music, Nav, Phone, Quick }
 
 @Composable
 fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit) {
@@ -224,19 +228,46 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     // Sürüşte ya da yönlendirmede sütun daralır (dikeyde başlık kısalır); harita yer kazanır.
                     val driving by VehicleHub.isDriving.collectAsState()
                     val navActive = navSession?.let { it.phase != NavPhase.Preview && it.route != null } == true
-                    val compact = driving || navActive
-                    val columnWidth by animateDpAsState(
+                    // Gece Ufku'nda araç sütunu yok (kartlar gökyüzündeki hızın yanından açılır); genişlik sabit.
+                    val horizon = colors.horizon && !portrait
+                    // Panoramik: bilgi üst şeritte, araç sütununun yerinde dar bir ray var.
+                    val panorama = colors.panorama
+                    // HyperX: harita tüm alanın altında; sol bölme ve yarık onun üstünde. Rota önizlenirken sol bölme çekilir.
+                    val hyper = colors.hyper
+                    val compact = (driving || navActive) && !horizon && !panorama && !hyper
+                    val carColumn by animateDpAsState(
                         if (compact) CarColumnCompactWidth else CarColumnWidth, tween(UfukMotionMs * 2), label = "araç-sütunu",
                     )
+                    val columnWidth = when {
+                        panorama -> PanoramaRailWidth
+                        hyper -> if (navNarrow) 0.dp else HyperColumnWidth
+                        else -> carColumn
+                    }
                     // Dikey başlığın ölçülen boyu: kartlar, banner ve görüşme kartı haritanın üstünden başlar.
                     val density = LocalDensity.current
                     var headerHeight by remember { mutableStateOf(0.dp) }
-                    val mapTop = if (portrait) headerHeight else 0.dp
+                    val mapTop = when {
+                        panorama -> panoramaStripHeight(portrait)
+                        hyper -> HyperTopHeight
+                        portrait -> headerHeight
+                        else -> 0.dp
+                    }
                     androidx.compose.runtime.SideEffect {
-                        UfukBannerArea.start = if (portrait) 24.dp else columnWidth + 24.dp
+                        UfukBannerArea.start = if (portrait) 24.dp else if (panorama) PanoramaBannerStart else if (hyper) HyperBannerStart else columnWidth + 24.dp
+                        if (hyper) UfukBannerArea.end = 24.dp
                         UfukBannerArea.top = mapTop
                     }
-                    if (portrait) {
+                    if (panorama) {
+                        PanoramaHome(
+                            volume, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
+                            bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (hyper) {
+                        HyperHome(
+                            volume, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
+                            bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (portrait) {
                         Column(Modifier.fillMaxSize()) {
                             CarHeader(
                                 compact,
@@ -245,6 +276,11 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                             )
                             MapCanvas(Modifier.weight(1f).fillMaxWidth(), endInset = 0f, bottomInset = if (navNarrow) NavNarrowInset else 0f)
                         }
+                    } else if (horizon) {
+                        // Kartın kapladığı pay burada tüm genişliğe göre (harita sütunun altına da uzanıyor).
+                        val inset = if (navNarrow) NavNarrowInset * ((1600.dp - CarColumnWidth) / 1600.dp) else 0f
+                        LaunchedEffect(Unit) { UfukBannerArea.end = 320.dp }
+                        HorizonHome(inset, Modifier.fillMaxSize())
                     } else {
                         Row(Modifier.fillMaxSize()) {
                             CarColumn(compact, Modifier.width(columnWidth).fillMaxHeight())
@@ -271,7 +307,14 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     // OpenStreetMap atfı açıkta kalır.
                     VolumeHud(volume, Modifier.align(Alignment.BottomEnd).padding(end = 112.dp, bottom = 40.dp))
                 }
-                BottomBar(
+                if (colors.panorama && !portrait) {
+                    PanoramaBar(climate, screen, panel, ufukDrivingLocked(), onNavigate, ::closePanel, Modifier.fillMaxWidth().height(BarHeight))
+                } else if (colors.hyper) {
+                    HyperBar(
+                        climate, screen, panel, volume, ufukDrivingLocked(), onNavigate,
+                        Modifier.fillMaxWidth().height(if (portrait) HyperPortraitBarHeight else HyperBarHeight),
+                    )
+                } else BottomBar(
                     climate, screen, panel, volume, onNavigate,
                     Modifier.fillMaxWidth().height(if (portrait) PortraitBarHeight else BarHeight),
                 )
@@ -293,7 +336,7 @@ private fun CarColumn(compact: Boolean, modifier: Modifier) {
     // Sürüşte şarj görünümü hiç açılmaz (hatalı bir sinyal hızı gizlemesin).
     val charge = v.charge?.takeIf { it.isActive && !driving }
 
-    Column(modifier.background(c.card).padding(start = 36.dp, end = 32.dp, top = 28.dp, bottom = 20.dp)) {
+    Column(modifier.background(c.card).themeContours(c).padding(start = 36.dp, end = 32.dp, top = 28.dp, bottom = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             GearSelector(v.gear, driving)
             Spacer(Modifier.weight(1f))
@@ -335,7 +378,7 @@ private fun CarHeader(compact: Boolean, modifier: Modifier) {
     val driving by VehicleHub.isDriving.collectAsState()
     val charge = v.charge?.takeIf { it.isActive && !driving }
 
-    Column(modifier.background(c.card).padding(start = 36.dp, end = 32.dp, top = 24.dp, bottom = 20.dp)) {
+    Column(modifier.background(c.card).themeContours(c).padding(start = 36.dp, end = 32.dp, top = 24.dp, bottom = 20.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 GearSelector(v.gear, driving)
@@ -389,7 +432,7 @@ private fun SpeedReadout(speed: Int?, modifier: Modifier = Modifier) {
         val over = limit != null && speed != null && speed > limit
         Text(
             speed?.toString() ?: "–", color = when { speed == null -> c.tertiary; over -> Color(0xFFFF453A); else -> c.text }, fontSize = 132.sp,
-            fontWeight = FontWeight.Light, letterSpacing = (-5).sp, lineHeight = 132.sp,
+            fontWeight = c.speedWeight, letterSpacing = (-5).sp, lineHeight = 132.sp,
             modifier = Modifier.alignByBaseline(),
         )
         Text(
@@ -406,12 +449,12 @@ private fun SpeedReadout(speed: Int?, modifier: Modifier = Modifier) {
 /** "Önizleme" etiketi (yalnızca burada, bir kez) ve araçtan okunan sürüş modu, rejen, tüketim. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun VehicleChips(v: VehicleState) {
+internal fun VehicleChips(v: VehicleState) {
     val c = LocalPano.current
     if (v.isPreview) {
         Text(
             "Önizleme · araç bağlı değil", color = c.secondary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.clip(corner(Corner.Chip, 12.dp)).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }
     val chips = listOfNotNull(
@@ -429,7 +472,7 @@ private fun VehicleChips(v: VehicleState) {
             chips.forEach { label ->
                 Text(
                     label, color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.clip(corner(Corner.Chip, 12.dp)).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }
@@ -448,7 +491,7 @@ private fun BatteryReadout(percent: Int?, rangeKm: Int?, c: PanoColors, showPerc
                 val p = (percent ?: 0).coerceIn(0, 100) / 100f
                 Box(
                     Modifier.fillMaxHeight().fillMaxWidth(p).clip(RoundedCornerShape(5.dp))
-                        .background(if ((percent ?: 100) <= 15) Accent.Red else c.text),
+                        .background(if ((percent ?: 100) <= 15) Accent.Red else fillColor()),
                 )
             }
             Text(
@@ -485,7 +528,7 @@ private fun ChargingReadout(charge: ChargeState, percent: Int?, modifier: Modifi
             charge.kind?.let {
                 Text(
                     it.name, color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 12.dp).clip(RoundedCornerShape(8.dp)).background(c.raised)
+                    modifier = Modifier.padding(start = 12.dp).clip(corner(Corner.Chip, 8.dp)).background(c.raised)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
@@ -493,7 +536,7 @@ private fun ChargingReadout(charge: ChargeState, percent: Int?, modifier: Modifi
         Row(Modifier.padding(top = 4.dp)) {
             Text(
                 percent?.toString() ?: "–", color = if (percent == null) c.tertiary else c.text, fontSize = 112.sp,
-                fontWeight = FontWeight.Light, letterSpacing = (-4).sp, lineHeight = 112.sp,
+                fontWeight = c.speedWeight, letterSpacing = (-4).sp, lineHeight = 112.sp,
                 modifier = Modifier.alignByBaseline(),
             )
             Text(
@@ -582,11 +625,11 @@ private fun OpeningsStatus(openings: Openings?, compact: Boolean) {
 }
 
 @Composable
-private fun OpeningChip(item: Opening) {
+internal fun OpeningChip(item: Opening) {
     val c = LocalPano.current
     val tone = if (item.isMajor) Accent.Red else Color(0xFFFF9F0A)
     Row(
-        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(tone.copy(alpha = if (c.isDark) 0.18f else 0.12f))
+        Modifier.height(40.dp).clip(corner(Corner.Control, 20.dp)).background(tone.copy(alpha = if (c.isDark) 0.18f else 0.12f))
             .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -612,7 +655,7 @@ private fun NowPlayingStrip(compact: Boolean) {
         if (p == null) return@AnimatedVisibility
         Row(
             // Sağa/sola kaydırınca önceki/sonraki parça.
-            Modifier.fillMaxWidth().height(96.dp).trackSwipe().clip(RoundedCornerShape(24.dp)).background(c.raised)
+            Modifier.fillMaxWidth().height(96.dp).trackSwipe().clip(corner(Corner.Tile, 24.dp)).background(c.raised)
                 // Dokunuş büyük "Şimdi çalıyor"u açar; açıkken yeniden dokunmak kapatır (dock'taki müzik gibi).
                 .clickable(role = Role.Button, onClickLabel = if (AppSheet.music) "Şimdi çalıyor ekranını kapat" else "Şimdi çalıyor") {
                     if (AppSheet.music) AppSheet.close() else AppSheet.openMusic()
@@ -620,7 +663,7 @@ private fun NowPlayingStrip(compact: Boolean) {
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)).background(c.card), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(72.dp).clip(corner(Corner.Chip, 14.dp)).background(c.card), contentAlignment = Alignment.Center) {
                 val art = p.art
                 if (art != null) {
                     Image(art.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -660,7 +703,7 @@ private fun MapCanvas(modifier: Modifier, endInset: Float, bottomInset: Float = 
     val session = own?.takeIf { it.phase != NavPhase.Preview && it.route != null }
     val external by NavHub.state.collectAsState()
 
-    Box(modifier.background(if (c.isDark) Color(0xFF16181C) else Color(0xFFE8E8ED))) {
+    Box(modifier.background(c.map ?: if (c.isDark) Color(0xFF16181C) else Color(0xFFE8E8ED))) {
         LiveMap(Modifier.fillMaxSize(), dark = c.isDark, showLocation = granted, bottomInset = bottomInset, endInset = endInset, interactive = true)
         val controls = rememberMapControls()
         // Yönlendirmede hıza göre yakınlık: şehir içinde yakın, otoyolda daha geniş görüş.
@@ -711,8 +754,8 @@ private fun MapCanvas(modifier: Modifier, endInset: Float, bottomInset: Float = 
             // "Nereye?" kartı açıkken arama kutusu tekrar olur ve kartın arkasında yarım kalır.
             AppSheet.nav -> Unit
             else -> Row(
-                top.height(72.dp).clip(RoundedCornerShape(36.dp)).background(c.glass)
-                    .border(1.dp, c.hairline, RoundedCornerShape(36.dp))
+                top.height(72.dp).clip(corner(Corner.Control, 36.dp)).background(c.glass)
+                    .border(1.dp, c.hairline, corner(Corner.Control, 36.dp))
                     .clickable(role = Role.Button) { AppSheet.openNav() }
                     .padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -753,8 +796,8 @@ private fun ClockWeather(modifier: Modifier) {
     // banner'ı için ölçülür (banner saatin solunda biter).
     Row(
         modifier.onSizeChanged { UfukBannerArea.end = with(density) { it.width.toDp() } + 48.dp }
-            .height(72.dp).clip(RoundedCornerShape(36.dp)).background(if (open) c.card else c.glass)
-            .border(1.dp, c.hairline, RoundedCornerShape(36.dp))
+            .height(72.dp).clip(corner(Corner.Control, 36.dp)).background(if (open) c.card else c.glass)
+            .border(1.dp, c.hairline, corner(Corner.Control, 36.dp))
             .clickable(role = Role.Button, onClickLabel = if (open) "Hızlı ayarları kapat" else "Hızlı ayarlar") {
                 if (open) AppSheet.close() else AppSheet.openQuick()
             }
@@ -780,7 +823,7 @@ private fun ClockWeather(modifier: Modifier) {
  * "Buraya git". Yönlendirme sürerken kart gösterilmez (alttaki varış çubuğuyla çakışmasın).
  */
 @Composable
-private fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, cardModifier: Modifier) {
+internal fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, cardModifier: Modifier) {
     val c = LocalPano.current
     val context = LocalContext.current
     val point = controls.pressed ?: return
@@ -805,8 +848,8 @@ private fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, car
     val coords = String.format(trLocale, "%.5f, %.5f", point.latitude, point.longitude)
     val target = place ?: Place("Seçilen yer", coords, point.latitude, point.longitude)
     Row(
-        Modifier.align(Alignment.BottomStart).then(cardModifier).height(96.dp).clip(RoundedCornerShape(28.dp)).background(c.glass)
-            .border(1.dp, c.hairline, RoundedCornerShape(28.dp)).padding(start = 22.dp, end = 12.dp),
+        Modifier.align(Alignment.BottomStart).then(cardModifier).height(96.dp).clip(corner(Corner.Panel, 28.dp)).background(c.glass)
+            .border(1.dp, c.hairline, corner(Corner.Panel, 28.dp)).padding(start = 22.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PanoIcons.Pin, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
@@ -821,7 +864,7 @@ private fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, car
             )
         }
         Box(
-            Modifier.padding(start = 12.dp).height(72.dp).clip(RoundedCornerShape(36.dp)).background(c.text)
+            Modifier.padding(start = 12.dp).height(72.dp).clip(corner(Corner.Control, 36.dp)).background(c.text)
                 .clickable(role = Role.Button) {
                     PanoNav.preview(context, target)
                     AppSheet.openNav()
@@ -837,15 +880,15 @@ private fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, car
 }
 
 /** Yönlendirmede elle kaydırılan harita bu kadar süre sonra araca döner. */
-private const val AutoRecenterMs = 12_000L
+internal const val AutoRecenterMs = 12_000L
 
 @Composable
-private fun MapButtons(controls: MapControls, modifier: Modifier) {
+internal fun MapButtons(controls: MapControls, modifier: Modifier) {
     val c = LocalPano.current
     Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(
-            Modifier.width(72.dp).clip(RoundedCornerShape(36.dp)).background(c.glass)
-                .border(1.dp, c.hairline, RoundedCornerShape(36.dp)),
+            Modifier.width(72.dp).clip(corner(Corner.Control, 36.dp)).background(c.glass)
+                .border(1.dp, c.hairline, corner(Corner.Control, 36.dp)),
         ) {
             RoundIconButton(PanoIcons.Plus, "Yakınlaştır", { controls.zoomIn() }, Color.Transparent, c.text, size = 72.dp, iconSize = 28.dp)
             Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(c.hairline))
@@ -853,7 +896,7 @@ private fun MapButtons(controls: MapControls, modifier: Modifier) {
         }
         AnimatedVisibility(controls.isFree, enter = fadeIn(tween(UfukMotionMs)), exit = fadeOut(tween(UfukMotionMs))) {
             Row(
-                Modifier.height(72.dp).clip(RoundedCornerShape(36.dp)).background(c.text)
+                Modifier.height(72.dp).clip(corner(Corner.Control, 36.dp)).background(c.text)
                     .clickable(role = Role.Button) { controls.recenter() }
                     .semantics { contentDescription = "Haritayı araca ortala" }
                     .padding(start = 20.dp, end = 24.dp),
@@ -884,7 +927,17 @@ private fun BoxScope.PanelHost(
         modifier = Modifier.matchParentSize(),
     ) {
         val p = shown ?: return@AnimatedVisibility
-        val shape = RoundedCornerShape(28.dp)
+        if (c.panorama && !portrait && p == UfukPanel.Climate) {
+            // Panoramik'in kendi klima ekranı: kart değil, şerit ile alt çubuk arasındaki alanın tamamı.
+            PanoramaClimate(climate, Modifier.fillMaxSize().padding(start = columnWidth, top = mapTop))
+            return@AnimatedVisibility
+        }
+        if (c.hyper && !portrait && p == UfukPanel.Climate) {
+            // HyperX'in kendi klima ekranı: üst bar ile alt çubuk arasının tamamı, yarık yerinde kalır.
+            HyperClimate(climate, Modifier.fillMaxSize())
+            return@AnimatedVisibility
+        }
+        val shape = if (c.hyper) HyperPanelShape else corner(Corner.Panel, 28.dp)
         // Kart sağa sürüklenip bırakılınca kapanır; az çekilirse yerine yaylanır. İçerideki kendi
         // yatay hareketler (kapak kaydırma, ilerleme çubuğu) önce davranır ve sürüklemeyi tüketir.
         val drag = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -895,7 +948,7 @@ private fun BoxScope.PanelHost(
         // Dikeyde kart başlığın altından başlar (klima başlığı da örter); rota önizlemesinde haritanın
         // alt kısmına iner, rota üstte görünür (harita aynı oranda bottomInset alıyor).
         val portraitTop = when {
-            p == UfukPanel.Climate -> 0.dp
+            p == UfukPanel.Climate -> if (c.hyper) mapTop else 0.dp // HyperX'te üst bar açıkta kalır
             navNarrow -> mapTop + (maxHeight - mapTop) * (1f - NavNarrowInset)
             else -> mapTop
         }
@@ -910,6 +963,7 @@ private fun BoxScope.PanelHost(
                             navNarrow -> columnWidth + (1600.dp - columnWidth) * (1f - NavNarrowInset)
                             else -> columnWidth
                         },
+                        top = mapTop,
                     ),
                 )
                 .padding(16.dp)
@@ -930,7 +984,7 @@ private fun BoxScope.PanelHost(
                         dragScope.launch { drag.snapTo((drag.value + dx).coerceAtLeast(0f)) }
                     }
                 }
-                .clip(shape).background(c.card).border(1.dp, c.hairline, shape),
+                .clip(shape).background(c.card).then(if (c.hyper) Modifier.hyperPanelEdge() else Modifier.border(1.dp, c.hairline, shape)),
         ) {
             AnimatedContent(
                 p,
@@ -988,7 +1042,7 @@ private fun DrivingGate(title: String, onClose: () -> Unit, content: @Composable
         Text("$title sürüş sırasında kapalı", color = c.text, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text("Araç durunca kendiliğinden açılır.", color = c.secondary, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
         Box(
-            Modifier.padding(top = 32.dp).height(72.dp).clip(RoundedCornerShape(36.dp)).background(c.raised)
+            Modifier.padding(top = 32.dp).height(72.dp).clip(corner(Corner.Control, 36.dp)).background(c.raised)
                 .clickable(role = Role.Button, onClick = onClose).padding(horizontal = 40.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -1010,9 +1064,9 @@ private fun BottomBar(
     val locked = ufukDrivingLocked()
     fun toggle(target: Screen) = onNavigate(if (screen == target) Screen.Home else target)
     val openClimate = { toggle(Screen.Climate) }
-    val edge = c.hairline
+    val edge = if (c.horizon) Color.Transparent else c.hairline // zemin alt çubuğa erir
     val byd = remember { Launch.hasCarSettings(context) }
-    val background = modifier.background(c.background).drawBehind {
+    val background = modifier.background(c.bar ?: c.background).drawBehind {
         drawRect(edge, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
     }
 
@@ -1089,7 +1143,7 @@ private fun BottomBar(
 }
 
 /** Uygulamaların üstündeki şeridin zemini: gündüz uygulamaların beyazından ayrılan gri, gece neredeyse siyah. */
-private fun overlayBarColor(c: PanoColors): Color = if (c.isDark) Color(0xFF0A0A0B) else Color(0xFFE6E6EB)
+private fun overlayBarColor(c: PanoColors): Color = c.bar ?: if (c.isDark) Color(0xFF0A0A0B) else Color(0xFFE6E6EB)
 
 /** Şerit ile uygulama arasındaki kalın kenar ve ayırıcılar. */
 private fun overlayEdgeColor(c: PanoColors): Color = if (c.isDark) Color(0xFF3A3A3F) else Color(0xFFB8B8C0)
@@ -1100,7 +1154,7 @@ private fun HomeButton(onClick: () -> Unit, compact: Boolean = false) {
     val c = LocalPano.current
     Box(
         Modifier.width(if (compact) 92.dp else 104.dp).height(if (compact) 60.dp else 80.dp)
-            .clip(RoundedCornerShape(if (compact) 18.dp else 22.dp))
+            .clip(corner(Corner.Control, if (compact) 18.dp else 22.dp))
             .background(if (c.isDark) c.raised else c.card)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Pano ana sayfası" },
@@ -1134,7 +1188,7 @@ private fun BarTemp(
     Row(verticalAlignment = Alignment.CenterVertically) {
         RoundIconButton(PanoIcons.ChevronLeft, "$who sıcaklığını düşür", onDown, Color.Transparent, c.secondary, size = button, iconSize = icon)
         Box(
-            Modifier.width(if (compact) 112.dp else 128.dp).height(button).clip(RoundedCornerShape(20.dp))
+            Modifier.width(if (compact) 112.dp else 128.dp).height(button).clip(corner(Corner.Control, 20.dp))
                 .clickable(role = Role.Button, onClickLabel = "Klima") { onOpen() }
                 .semantics { contentDescription = "$who sıcaklığı" },
             contentAlignment = Alignment.Center,
@@ -1160,16 +1214,31 @@ private fun BarApp(
     compact: Boolean = false, onClick: () -> Unit,
 ) {
     val c = LocalPano.current
+    // Gece Ufku: dolu kutu yok, etkin ikon ışıkla ve altındaki ufuk çizgisiyle belli olur.
+    val filled = active && !c.horizon && !c.panorama
     val fg = when {
-        active -> onActiveColor()
+        filled -> onActiveColor()
+        active -> activeColor()
         dimmed -> c.tertiary
         playing -> c.text
         else -> c.secondary
     }
+    // Kendi vurgusu olan temada etkin düğmenin altında ince bir çizgi de durur.
+    val underline = if (active && !compact && c.accent != null) activeColor() else null
     Box(
-        Modifier.width(if (compact) 84.dp else 96.dp).height(if (compact) 60.dp else 80.dp)
-            .clip(RoundedCornerShape(if (compact) 18.dp else 22.dp))
-            .background(if (active) activeColor() else Color.Transparent)
+        Modifier.drawBehind {
+            if (underline != null) {
+                val inset = 20.dp.toPx()
+                val y = size.height + 8.dp.toPx()
+                drawLine(
+                    underline, androidx.compose.ui.geometry.Offset(inset, y),
+                    androidx.compose.ui.geometry.Offset(size.width - inset, y), 3.dp.toPx(),
+                    androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+            }
+        }.width(if (compact) 84.dp else 96.dp).height(if (compact) 60.dp else 80.dp)
+            .clip(corner(Corner.Control, if (compact) 18.dp else 22.dp))
+            .background(if (filled) activeColor() else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -1344,7 +1413,7 @@ private fun OverlayPopup?.coversApp(): Boolean = this == OverlayPopup.Climate ||
 @Composable
 private fun OverlayQuickCard(onClose: () -> Unit) {
     val c = LocalPano.current
-    val shape = RoundedCornerShape(28.dp)
+    val shape = corner(Corner.Panel, 28.dp)
     Column(
         // İçeriği kadar uzar (koltuk/direksiyon satırları araca göre var ya da yok); sığmazsa kayar.
         Modifier.width(1000.dp).heightIn(max = popupHeight(OverlayPopup.Quick) - 24.dp).swallowTaps()
@@ -1470,7 +1539,7 @@ private fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGes
 @Composable
 private fun OverlayClimateCard(climate: ClimateState, onClose: () -> Unit) {
     val c = LocalPano.current
-    val shape = RoundedCornerShape(28.dp)
+    val shape = corner(Corner.Panel, 28.dp)
     Row(
         Modifier.fillMaxWidth().height(popupHeight(OverlayPopup.Climate) - 24.dp).swallowTaps()
             .clip(shape).background(c.card).border(2.dp, overlayEdgeColor(c), shape)
@@ -1567,7 +1636,7 @@ private fun ClimateChip(label: String, icon: ImageVector?, on: Boolean, modifier
     val c = LocalPano.current
     val fg = if (on) onActiveColor() else c.text
     Row(
-        modifier.height(72.dp).clip(RoundedCornerShape(20.dp)).background(if (on) activeColor() else c.raised)
+        modifier.height(72.dp).clip(corner(Corner.Control, 20.dp)).background(if (on) activeColor() else c.raised)
             .clickable(role = Role.Switch, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = "$label ${if (on) "açık" else "kapalı"}" },
         verticalAlignment = Alignment.CenterVertically,
@@ -1588,7 +1657,7 @@ private const val VolumeHudMs = 2_500L
  * Medya sesinin durumu. Alt çubuktaki düğmeler ve göstergesi aynı durumu paylaşır.
  * Sistem ses paneli hiçbir yerde açılmaz (FLAG_SHOW_UI yok); yerine Ufuk'un kendi göstergesi çıkar.
  */
-private class UfukVolume(private val context: Context, private val audio: AudioManager?) {
+internal class UfukVolume(private val context: Context, private val audio: AudioManager?) {
     val max: Int = (audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 1).coerceAtLeast(1)
     var level by mutableIntStateOf(audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0)
         private set
@@ -1709,7 +1778,7 @@ private fun VolumeHudBody(volume: UfukVolume, modifier: Modifier = Modifier, edg
     val silent = volume.muted || volume.level == 0
     val fraction = if (volume.muted) 0f else volume.level / volume.max.toFloat()
     val shown by animateFloatAsState(fraction, tween(UfukMotionMs / 2), label = "ses-seviyesi")
-    val shape = RoundedCornerShape(44.dp)
+    val shape = corner(Corner.Panel, 44.dp)
     Row(
         modifier.height(88.dp).clip(shape).background(c.card)
             .then(if (edge != null) Modifier.border(2.dp, edge, shape) else Modifier.border(1.dp, c.hairline, shape))
@@ -1735,7 +1804,7 @@ private fun VolumeHudBody(volume: UfukVolume, modifier: Modifier = Modifier, edg
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(c.raised)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(RoundedCornerShape(6.dp)).background(c.text))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(RoundedCornerShape(6.dp)).background(fillColor()))
             }
             // Tutamak: dolu kısmın ucunda.
             Box(

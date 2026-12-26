@@ -21,6 +21,9 @@ enum class AccentChoice(val label: String, val color: Color?) {
     Purple("Mor", Color(0xFFBF5AF2)),
 }
 
+/** Görsel tema: renk, köşe ve desen takımı. Gündüz/gece seçimi ([ThemeMode]) ikisinde de geçerli. */
+enum class VisualTheme(val label: String) { Classic("Klasik"), Izolin("Kıyı İzolini"), Horizon("Gece Ufku"), Panorama("Panoramik"), HyperX("HyperX") }
+
 enum class FontChoice(val label: String) { Inter("Inter"), System("Sistem") }
 
 enum class MapStyle(val label: String, val dayUrl: String) {
@@ -78,6 +81,7 @@ data class StyleSettings(
     val vehicleCommands: Boolean = false,
     val layout: LayoutStyle = LayoutStyle.Pano,
     val theme: ThemeMode = ThemeMode.Auto,
+    val look: VisualTheme = VisualTheme.Classic,
     val dock: DockStyle = DockStyle.Mono,
     val accent: AccentChoice = AccentChoice.Mono,
     val font: FontChoice = FontChoice.Inter,
@@ -113,6 +117,7 @@ object Settings {
             vehicleCommands = p.getBoolean("vehicleCommands", d.vehicleCommands),
             layout = enumOr(p.getString("layout", null), d.layout),
             theme = enumOr(p.getString("theme", null), d.theme),
+            look = enumOr(p.getString("look", null), d.look),
             dock = enumOr(p.getString("dock", null), d.dock),
             accent = enumOr(p.getString("accent", null), d.accent),
             font = enumOr(p.getString("font", null), d.font),
@@ -135,6 +140,7 @@ object Settings {
             ?.putBoolean("vehicleCommands", s.vehicleCommands)
             ?.putString("layout", s.layout.name)
             ?.putString("theme", s.theme.name)
+            ?.putString("look", s.look.name)
             ?.putString("dock", s.dock.name)
             ?.putString("accent", s.accent.name)
             ?.putString("font", s.font.name)
