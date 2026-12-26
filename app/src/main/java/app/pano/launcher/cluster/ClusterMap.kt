@@ -5,30 +5,37 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import app.pano.launcher.system.AdbShell
+import app.pano.launcher.vehicle.BydBus
 import app.pano.launcher.vehicle.BydSignals
-import app.pano.launcher.vehicle.Gear
+import app.pano.launcher.vehicle.BydWarnings
 import app.pano.launcher.vehicle.VehicleHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.ConnectException
 
 /**
- * DENEYSEL, yalnızca P'de: Pano'nun harita ekranını ([ClusterActivity]) sürücü göstergesinde açar (Ayarlar › Araç).
- * Kalıcı ayar değildir; her seferinde elle açılır.
+ * DENEYSEL: Pano'nun harita ekranını ([ClusterActivity]) sürücü göstergesinde açar (Ayarlar › Araç). Vitesten bağımsızdır.
+ * Kalıcı ayar değildir; Pano yeniden başlayınca ya da güvenlik için kapanınca elle açılır.
+ *
+ * Harita açıkken BYD kendi hızını gizliyor, bu yüzden hız Pano'nun sorumluluğu: [speed] doğrudan araçtan okunur (GPS'e
+ * düşmez) ve gösterge ekranı aynı değeri yazar. Hız [SPEED_LOST_MS]'den uzun okunamazsa ya da araç bir uyarı verirse
+ * ([BydWarnings]) aracın göstergesi kendiliğinden geri gelir. Araçtan hiç hız okunmadan göstergeye geçilmez.
  *
  * Göstergeyi değiştiren çağrı uygulamalara kapalı olduğu için komutlar cihazın kendi ADB kabuğundan gider ([AdbShell]).
  * Sıra `scripts/gosterge-dene.sh` ile aynı: önce bekçi, sonra Pano ekranı, sonra 16 → 3 sn → 35; dönüşte 18 → 1 sn → 0,
  * en son Pano ekranı kapanır (göstergede donuk kare kalmasın). Yalnızca bu dört komut kullanılır ([CODES]).
  *
  * Geri dönüş Pano'ya bağlı değildir: kabukta ayrı oturumda bir bekçi süreci çalışır ([guard]). Pano saniyede bir işaret
- * yazar; süreç ölürse ~1 sn, ana iş parçacığı donarsa ~[MISSES] sn içinde bekçi aracın göstergesini getirir. Her görünüm
+ * yazar; süreç ölürse ~1 sn, harita göstergedeyken ana iş parçacığı donarsa ~[SHOWN_MISSES] sn içinde bekçi aracın göstergesini getirir. Her görünüm
  * komutu, bekçi yaşıyorsa çalışır. Sınır: aracın ADB'si kapatılırsa bekçi de ölebilir; o durumda harita ekranı (canlı hızla)
  * açık bırakılır ve ADB dönene kadar geri getirme yinelenir.
  */
@@ -41,18 +48,26 @@ object ClusterMap {
     /** Göstergeye gönderilebilecek komutların tamamı. 29/30/31 (boyut) ve 1 (Qt bağlantısını koparır) asla eklenmez. */
     internal val CODES = setOf(WAIT, SHOW, BACK, NORMAL)
 
-    /** Bekçinin işaretsiz beklediği tur (her tur ~1 sn). */
+    /** Bekçinin işaretsiz beklediği tur (her tur ~1 sn): açılırken uzun, harita göstergedeyken ("s" önekli işaret) kısa. */
     internal const val MISSES = 8
+    internal const val SHOWN_MISSES = 3
+    /** Araç hızı bundan uzun okunamazsa gösterge araca geri verilir. */
+    internal const val SPEED_LOST_MS = 3_000L
     /** BYD'nin gösterge sanal ekranı (araçta 26.12.2026'da denendi). */
     private const val DISPLAY = 1
     private const val CHECK_MS = 500L
     private const val BEAT_MS = 1_000L
+    private const val SHOWN_BEAT_MS = 500L
+    private const val WARN_MS = 500L
+    /** Tek seferlik bozuk okuma göstergeyi kapatmasın: uyarı art arda bu kadar turda görülmeli. */
+    private const val WARN_READS = 2
 
     enum class Phase { Off, Connecting, Opening, Shown, Closing }
-    data class Status(val phase: Phase = Phase.Off, val message: String? = null)
+    /** [warningsReadable] false: araç ikaz sinyali vermiyor, uyarıda kendiliğinden dönüş çalışmaz (null = henüz bilinmiyor). */
+    data class Status(val phase: Phase = Phase.Off, val message: String? = null, val warningsReadable: Boolean? = null)
 
     /** Oturumu bitiren neden; [message] ayar satırında görünür. */
-    private class Stop(override val message: String) : Exception(message)
+    private class Stop(override val message: String, val safety: Boolean = false) : Exception(message)
 
     // Bilerek ana iş parçacığı: arayüz donarsa işaret de kesilir ve bekçi göstergeyi geri getirir.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -65,24 +80,64 @@ object ClusterMap {
     private var stopReason: String? = null
     private var beats = 0
     private var beatAt = 0L
-    private var gearMisses = 0
+    private var shown = false
 
-    /** Vites kesin P okunmalı; bilinmeyen vites ya da örnek veri yetmez. */
-    fun isParked(): Boolean {
-        val v = VehicleHub.state.value
-        return v.gear == Gear.P && !v.isPreview && !VehicleHub.isDriving.value
-    }
+    // Okuyucular ayrı iş parçacığında: araç servisi takılırsa yalnızca okuma durur, süre denetimi sürer.
+    private var watchers: List<Job> = emptyList()
+    private val _speed = MutableStateFlow<Int?>(null)
+    /** Araçtan okunan canlı hız (km/s); okunamıyorsa null. GPS kullanılmaz. */
+    val speed: StateFlow<Int?> = _speed.asStateFlow()
+    @Volatile private var speedAt = 0L
+    @Volatile private var warnings: List<String> = emptyList()
+    @Volatile private var warningsRead: Boolean? = null
+    @Volatile private var warningsAt = 0L
+    /** İkaz sinyalleri şu an okunuyor mu (null = henüz bakılmadı); takılan okuma da "okunmuyor" sayılır. */
+    private val warningsReadable: Boolean?
+        get() = warningsRead?.let { it && !readingLost(SystemClock.elapsedRealtime(), warningsAt) }
 
     /** Ana iş parçacığından çağrılmalı. */
     fun start(context: Context) {
         if (_status.value.phase != Phase.Off) return
-        if (!isParked()) { _status.value = Status(message = "Yalnızca P'deyken açılır"); return }
         VehicleHub.start(context)
         stopReason = null
-        gearMisses = 0
+        shown = false
+        startWatchers(context.applicationContext)
         token = SystemClock.elapsedRealtime().toString(36)
         _status.value = Status(Phase.Connecting)
         scope.launch { session() }
+    }
+
+    private fun startWatchers(app: Context) {
+        watchers.forEach { it.cancel() }
+        _speed.value = null
+        speedAt = 0L
+        warnings = emptyList()
+        warningsRead = null
+        watchers = listOf(
+            scope.launch(Dispatchers.IO) {
+                BydBus.init(app)
+                while (isActive) {
+                    val kmh = runCatching { BydSignals.speedKmh() }.getOrNull()
+                    if (kmh != null) speedAt = SystemClock.elapsedRealtime()
+                    _speed.value = kmh
+                    delay(CHECK_MS)
+                }
+            },
+            scope.launch(Dispatchers.IO) {
+                BydBus.init(app)
+                var streak = 0
+                while (isActive) {
+                    val r = runCatching { BydWarnings.read() }.getOrNull()
+                    if (r != null) {
+                        streak = if (r.names.isEmpty()) 0 else streak + 1
+                        warnings = if (streak >= WARN_READS) r.names else emptyList()
+                        warningsAt = SystemClock.elapsedRealtime()
+                        warningsRead = r.readable
+                    }
+                    delay(WARN_MS)
+                }
+            },
+        )
     }
 
     /** Göstergeyi araca geri verir. Açık değilse bir şey yapmaz. */
@@ -105,6 +160,7 @@ object ClusterMap {
         var switched = false
         val reason = try {
             shell = withContext(Dispatchers.IO) { AdbShell.connect(approvalMs = 30_000) }
+            awaitVehicle()
             requireSafe()
             unsupported(sh(PROBE, 8_000))?.let { throw Stop(it) }
             if (!alive(sh(guard(token, Process.myPid())))) throw Stop("Geri getirme görevi kurulamadı; göstergeye dokunulmadı.")
@@ -119,11 +175,13 @@ object ClusterMap {
             hold(3_000)
             requireSafe()
             change(SHOW)
-            _status.value = Status(Phase.Shown)
+            shown = true
+            beat()
+            _status.value = Status(Phase.Shown, warningsReadable = warningsReadable)
             hold(null)
             "Kapatıldı"
         } catch (e: Stop) {
-            e.message
+            if (switched && e.safety) "${e.message}; aracın göstergesi geri geldi" else e.message
         } catch (e: ConnectException) {
             if (switched) "Araç bağlantısı kesildi" else "Aracın kablosuz ADB'si kapalı. Pano onu kendisi açmaz."
         } catch (e: Exception) {
@@ -131,12 +189,16 @@ object ClusterMap {
             if (switched) "Araç bağlantısı kesildi" else "Bağlanılamadı. Ekranda ADB izni sorulduysa onayla ve yeniden dene."
         }
         Log.i(TAG, "kapanıyor: $reason")
+        shown = false
         _status.value = Status(Phase.Closing)
         val back = !switched || bringBack()
         // Bekçi artık gerekmiyor. Geri getirme doğrulanmadıysa bırakılır, işini kendisi bitirir.
         if (back) runCatching { sh(release(token)) }
         activity?.finish()
         activity = null
+        watchers.forEach { it.cancel() }
+        watchers = emptyList()
+        _speed.value = null
         val s = shell
         shell = null
         withContext(Dispatchers.IO) { s?.close() }
@@ -153,31 +215,45 @@ object ClusterMap {
             requireSafe()
             if (needsScreen && activity == null) throw Stop("Harita ekranı kapandı")
             if (done?.invoke() == true) return true
-            if (SystemClock.elapsedRealtime() - beatAt >= BEAT_MS) beat()
+            if (shown && _status.value.phase == Phase.Shown) _status.value = Status(Phase.Shown, warningsReadable = warningsReadable)
+            if (SystemClock.elapsedRealtime() - beatAt >= if (shown) SHOWN_BEAT_MS else BEAT_MS) beat()
             val left = end?.let { it - SystemClock.elapsedRealtime() } ?: CHECK_MS
             if (left <= 0) return false
             delay(minOf(CHECK_MS, left))
         }
     }
 
-    /** P'den çıkıldıysa, vites okunamıyorsa ya da kapatma istendiyse [Stop]. */
-    private suspend fun requireSafe() {
+    /** Göstergeye geçmeden önce: hız araçtan okunuyor ve ikaz sinyallerine en az [WARN_READS] kez bakıldı mı. */
+    private suspend fun awaitVehicle() {
+        val end = SystemClock.elapsedRealtime() + SPEED_LOST_MS
+        while (speedAt == 0L || warningsReadable == null) {
+            stopReason?.let { throw Stop(it) }
+            if (SystemClock.elapsedRealtime() >= end) {
+                if (speedAt == 0L) throw Stop("Hız araçtan okunamıyor. Göstergeye dokunulmadı.")
+                break // uyarı okuması takıldı; durum satırı bunu söyler
+            }
+            delay(100)
+        }
+        delay(WARN_MS * WARN_READS)
+    }
+
+    /** Kapatma istendiyse, hız uzun süredir okunamıyorsa ya da araç uyarı veriyorsa [Stop]. Vites önemsizdir. */
+    private fun requireSafe() {
         stopReason?.let { throw Stop(it) }
-        // Vites doğrudan da okunur: VehicleHub saniyede bir yenileniyor, takılırsa son değerde kalır.
-        val gear = withContext(Dispatchers.IO) { runCatching { BydSignals.gear() }.getOrNull() }
-        gearMisses = if (gear == null) gearMisses + 1 else 0
-        if (gear != null && gear != Gear.P || VehicleHub.isDriving.value) throw Stop("Vites P'den çıktı, aracın göstergesi geri geldi")
-        if (gearMisses >= 2) throw Stop("Vites okunamadı, aracın göstergesi geri geldi")
-        stopReason?.let { throw Stop(it) }
+        if (readingLost(SystemClock.elapsedRealtime(), speedAt)) {
+            _speed.value = null // takılan okuma eski hızı ekranda bırakmasın
+            throw Stop("Hız araçtan okunamadı", safety = true)
+        }
+        warnings.firstOrNull()?.let { throw Stop("Araç uyarısı: $it", safety = true) }
     }
 
     private suspend fun beat() {
-        if (!alive(sh(beat(token, ++beats)))) throw Stop("Geri getirme görevi durdu")
+        if (!alive(sh(beat(token, ++beats, shown)))) throw Stop("Geri getirme görevi durdu")
         beatAt = SystemClock.elapsedRealtime()
     }
 
     private suspend fun change(code: Int) {
-        val reply = sh("${beat(token, ++beats)} && ${call(code)}")
+        val reply = sh("${beat(token, ++beats, shown)} && ${call(code)}")
         Log.i(TAG, "komut $code: $reply")
         if (!alive(reply)) throw Stop("Geri getirme görevi durdu")
         if (!accepted(reply, 1)) throw Stop("Araç komutu kabul etmedi ($code)")
@@ -242,28 +318,32 @@ object ClusterMap {
     private fun file(token: String) = "/data/local/tmp/pano_gosterge_$token"
 
     /**
-     * Ayrı oturumda (setsid) çalışan bekçi: Pano'nun süreci ([pid]) yok olursa ya da işaret [MISSES] tur değişmezse
-     * aracın göstergesini iki kez getirir (geç kalan komuta karşı). "bitti" yazılırsa dokunmadan çıkar.
+     * Ayrı oturumda (setsid) çalışan bekçi: Pano'nun süreci ([pid]) yok olursa ya da işaret [MISSES] (harita göstergedeyken
+     * [SHOWN_MISSES]) tur değişmezse aracın göstergesini iki kez getirir (geç kalan komuta karşı). "bitti" yazılırsa dokunmadan çıkar.
      * Çıktısı boşa gider; yoksa ham ADB kanalı bekçi bitene kadar açık kalır. Gövdede tek tırnak kullanılamaz.
      */
     internal fun guard(token: String, pid: Int): String {
         val f = file(token)
-        val body = "echo \$\$ > $f.pid; son=; bos=0; " +
-            "while [ \$bos -lt $MISSES ]; do sleep 1; simdi=\$(cat $f 2>/dev/null); " +
+        val body = "echo \$\$ > $f.pid; son=; bos=0; sinir=$MISSES; " +
+            "while [ \$bos -lt \$sinir ]; do sleep 1; simdi=\$(cat $f 2>/dev/null); " +
             "if [ \"\$simdi\" = bitti ]; then rm -f $f $f.pid; exit 0; fi; " +
             "[ -d /proc/$pid ] || break; " +
-            "if [ \"\$simdi\" = \"\$son\" ]; then bos=\$((bos+1)); else bos=0; son=\$simdi; fi; done; " +
+            "if [ \"\$simdi\" = \"\$son\" ]; then bos=\$((bos+1)); else bos=0; son=\$simdi; fi; " +
+            "case \"\$simdi\" in s*) sinir=$SHOWN_MISSES;; esac; done; " +
             "rm -f $f.pid; $RESTORE; sleep 2; $RESTORE; rm -f $f"
         return "setsid sh -c '$body' </dev/null >/dev/null 2>&1 & sleep 1; ${beat(token, 0)}"
     }
 
     /** İşaret yazar; yalnızca bekçi yaşıyorsa başarılı olur, arkasına `&&` ile komut eklenebilir. */
-    internal fun beat(token: String, n: Int): String {
+    internal fun beat(token: String, n: Int, shown: Boolean = false): String {
         val f = file(token)
-        return "kill -0 \$(cat $f.pid 2>/dev/null) 2>/dev/null && echo $n > $f && echo bekci=var"
+        return "kill -0 \$(cat $f.pid 2>/dev/null) 2>/dev/null && echo ${if (shown) "s" else ""}$n > $f && echo bekci=var"
     }
 
     internal fun release(token: String) = "echo bitti > ${file(token)}"
+
+    /** Son başarılı araç okuması ([at]) [SPEED_LOST_MS]'den eski mi. */
+    internal fun readingLost(now: Long, at: Long): Boolean = now - at > SPEED_LOST_MS
 
     internal fun alive(output: String) = output.lines().any { it.trim() == "bekci=var" }
 

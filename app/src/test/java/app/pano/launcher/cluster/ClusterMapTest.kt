@@ -24,6 +24,21 @@ class ClusterMapTest {
         assertFalse(ClusterMap.alive(""))
     }
 
+    @Test fun `harita göstergedeyken bekçi daha kısa bekler`() {
+        val g = ClusterMap.guard("t", 7)
+        assertTrue("sinir=8; while" in g)
+        assertTrue("s*) sinir=3;;" in g)
+        assertTrue("echo 5 >" in ClusterMap.beat("t", 5))
+        assertTrue("echo s5 >" in ClusterMap.beat("t", 5, shown = true))
+    }
+
+    @Test fun `hız üç saniyeden uzun okunamazsa kayıp sayılır`() {
+        assertFalse(ClusterMap.readingLost(now = 10_000, at = 10_000))
+        assertFalse(ClusterMap.readingLost(now = 13_000, at = 10_000))
+        assertTrue(ClusterMap.readingLost(now = 13_001, at = 10_000))
+        assertTrue("hiç okunmadı", ClusterMap.readingLost(now = 10_000, at = 0))
+    }
+
     @Test fun `uygun olmayan cihazda başlamaz`() {
         assertNull(ClusterMap.unsupported("sdk=29\nService AutoContainer: found"))
         assertNotNull(ClusterMap.unsupported("sdk=33\nService AutoContainer: found"))

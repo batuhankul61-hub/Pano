@@ -553,25 +553,23 @@ private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
-/** Haritayı sürücü göstergesinde gösterme ([ClusterMap]). Kalıcı ayar değildir: P'den çıkınca kapanır, elle yeniden açılır. */
+/** Haritayı sürücü göstergesinde gösterme ([ClusterMap]). Vitesten bağımsızdır; kalıcı ayar değildir, kapanınca elle yeniden açılır. */
 @Composable
 private fun ClusterMapSetting() {
     val context = LocalContext.current
-    val v by app.pano.launcher.vehicle.VehicleHub.state.collectAsState()
-    val driving by app.pano.launcher.vehicle.VehicleHub.isDriving.collectAsState()
     val status by ClusterMap.status.collectAsState()
-    val parked = remember(v, driving) { ClusterMap.isParked() }
     SwitchRowSetting(
         "Haritayı göstergede göster (deneysel)",
         when (status.phase) {
-            ClusterMap.Phase.Off -> status.message ?: if (parked) "Harita, hız ve vites" else "Yalnızca P'deyken açılır"
+            ClusterMap.Phase.Off -> status.message ?: "Harita, hız ve vites"
             ClusterMap.Phase.Connecting -> "Bağlanılıyor… Ekranda ADB izni sorulursa onayla"
             ClusterMap.Phase.Opening -> "Açılıyor…"
-            ClusterMap.Phase.Shown -> "Göstergede · P'den çıkınca kapanır"
+            ClusterMap.Phase.Shown ->
+                if (status.warningsReadable == true) "Göstergede" else "Göstergede · araç uyarıları okunamıyor, uyarıda kendiliğinden kapanmaz"
             ClusterMap.Phase.Closing -> status.message ?: "Aracın göstergesi geri getiriliyor…"
         },
         status.phase != ClusterMap.Phase.Off && status.phase != ClusterMap.Phase.Closing,
-        detail = "Vites P'den çıkınca, Pano kapanınca ya da hata olunca aracın kendi göstergesi geri gelir; yeniden P'ye alınca elle açman gerekir. " +
+        detail = "Her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç bir uyarı verirse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. " +
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
     ) { on -> if (on) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }

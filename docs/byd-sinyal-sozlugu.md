@@ -217,6 +217,9 @@ yine protokole göre çözülür, yansımayla okunur.
   çalışma anında listeleyip ada göre seçiyor (`vehicle/BydCharging.kt`); araçta şarjdayken
   logcat'teki `şarj alanları (...)` satırı gerçek listeyi verir, buraya eklenmeli.
 - **Lastik — Tyre (parça: `BYDAutoTyreDevice`):** TPMS basınç/sıcaklık ve uyarılar.
+- **İkaz ışıkları — Instrument (1007), `vehicle/BydWarnings.kt`:** `INSTRUMENT_2IN1_FAULT_*` (en düşük iki bit 1 = yanık,
+  2 = sönük; araçta yalnızca ECO ışığında doğrulandı) ve `getMalfunctionInfo`'nun okuduğu `INSTRUMENT_*_BREAKDOWN` /
+  `INSTRUMENT_B_M_*` (1 = arıza, 0 = yok). Atto 2'nin bunları yayınladığı **doğrulanmadı**; logcat `BydWarnings`.
 - **Gövde ek:** `BODYWORK_BATTERY_VOLTAGE_LEVEL` (12V akü: 1=düşük, 2=normal),
   `BODYWORK_AUTO_VIN` (VIN), `BODYWORK_ALARM_STATE`.
 

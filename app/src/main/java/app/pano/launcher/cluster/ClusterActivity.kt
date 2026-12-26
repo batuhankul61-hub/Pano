@@ -80,7 +80,7 @@ class ClusterActivity : ComponentActivity() {
 
         val grid = intent.getBooleanExtra(EXTRA_GRID, false)
         setContent {
-            PanoTheme(Settings.state.value) { ProvideMapHolder { ClusterScreen(grid) } }
+            PanoTheme(Settings.state.value) { ProvideMapHolder { ClusterScreen(grid, liveSpeed = session != null) } }
         }
     }
 

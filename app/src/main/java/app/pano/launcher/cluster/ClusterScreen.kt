@@ -84,10 +84,12 @@ private const val SAFE_BOTTOM = 372
  * Sürücü göstergesi: arkada tüm ekranı kaplayan, kenarları zemine karışan eğik sürüş haritası; solda hız ve vites,
  * haritanın üstünde navigasyonda yön kartı, yoksa çalan müzik. Batarya ve menzil
  * BYD'nin alt çubuğunda olduğu için burada yok.
+ * [liveSpeed] ise hız yalnızca [ClusterMap.speed]'den (doğrudan araç; okunamazsa "—"), değilse (deneme/önizleme)
+ * [VehicleHub]'dan gelir.
  * Renkler seçili temadan ([LocalPano]); bilinmeyen değer "—" olarak kalır, uydurulmaz.
  */
 @Composable
-fun ClusterScreen(grid: Boolean = false) {
+fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false) {
     // Gösterge her zaman gece görünümünde: gündüz hâli olan temalarda (Ufuk, CarPlay, Klasik) BYD'nin koyu katmanları
     // açık zeminde yamalı duruyordu.
     val colors = LocalPano.current.let { if (it.isDark) it else DarkPano }
@@ -99,7 +101,7 @@ fun ClusterScreen(grid: Boolean = false) {
             LocalPano provides colors,
             LocalTextStyle provides LocalTextStyle.current.copy(color = colors.text),
         ) {
-            ClusterCanvas(colors)
+            ClusterCanvas(colors, liveSpeed)
             if (grid) CalibrationGrid()
         }
     }
@@ -139,8 +141,10 @@ private fun CalibrationGrid() {
 private const val MAP_START = 350
 
 @Composable
-private fun ClusterCanvas(colors: PanoColors) {
-    val vehicle by VehicleHub.state.collectAsState()
+private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean) {
+    val hub by VehicleHub.state.collectAsState()
+    val busSpeed by ClusterMap.speed.collectAsState()
+    val vehicle = if (liveSpeed) hub.copy(speedKmh = busSpeed) else hub
     val own by PanoNav.state.collectAsState()
     val other by NavHub.state.collectAsState()
     val music by MediaHub.state.collectAsState()
