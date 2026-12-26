@@ -1,0 +1,113 @@
+# Sürüm yayınla: "v<sayı>" etiketi gönderilince APK'yı derler, Pano'nun release anahtarıyla imzalar ve
+# GitHub sürümü olarak yayınlar. Uygulama içi güncelleme (update/Updater.kt) bu sürümlere bakar:
+# etiket v<versionCode>, eki .apk.
+#
+# Gereken depo Secret'ları (anahtar dosyası depoya ASLA girmez):
+#   PANO_KEYSTORE_BASE64   pano-release.jks dosyasının base64 hâli
+#   PANO_KEYSTORE_PASSWORD anahtar deposu şifresi
+#   PANO_KEY_ALIAS         anahtar adı
+#   PANO_KEY_PASSWORD      anahtar şifresi
+#
+# Kullanım (sürüm kodu = main'deki commit sayısı):
+#   n=$(git rev-list --count HEAD); git tag -a "v$n" -m "Sürüm notları..."; git push origin "v$n"
+name: Sürüm yayınla
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: surum-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    env:
+      # Araçtaki Pano'yu imzalayan sertifikanın SHA-256 özeti (açık bilgi). Farklı anahtarla imzalanan APK
+      # araçta güncelleme olarak kurulamaz; o yüzden yayından önce denetlenir.
+      PANO_CERT_SHA256: dc2c5a8026b5343d54a1e11451cdc3a1d7157d1a99f44ffaf1b05407dacb85aa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # sürüm kodu commit sayısından hesaplanıyor; tam geçmiş gerekli
+
+      - name: Etiket ve sürüm kodu aynı mı
+        id: surum
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          code="${tag#v}"; code="${code%%-*}"
+          count="$(git rev-list --count HEAD)"
+          if [ "$code" != "$count" ]; then
+            echo "::error::Etiket $tag ama bu commit'in sürüm kodu $count. Etiketi v$count olarak ver."
+            exit 1
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=0.2.$code" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: İmza anahtarını hazırla
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PANO_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::PANO_KEYSTORE_BASE64 Secret'ı yok; debug anahtarıyla imzalı sürüm yayınlanmaz."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pano-release.jks"
+          echo "PANO_KEYSTORE_FILE=$RUNNER_TEMP/pano-release.jks" >> "$GITHUB_ENV"
+
+      - name: Derle
+        env:
+          PANO_KEYSTORE_PASSWORD: ${{ secrets.PANO_KEYSTORE_PASSWORD }}
+          PANO_KEY_ALIAS: ${{ secrets.PANO_KEY_ALIAS }}
+          PANO_KEY_PASSWORD: ${{ secrets.PANO_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
+
+      - name: İmzayı denetle
+        id: apk
+        run: |
+          apk="app/build/outputs/apk/release/app-release.apk"
+          signer="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          sha="$("$signer" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [ "$sha" != "$PANO_CERT_SHA256" ]; then
+            echo "::error::APK beklenen anahtarla imzalanmamış ($sha). Secret'ları denetle."
+            exit 1
+          fi
+          out="Pano-${{ steps.surum.outputs.name }}.apk"
+          cp "$apk" "$out"
+          echo "file=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Sürümü yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          FILE: ${{ steps.apk.outputs.file }}
+          TITLE: Pano ${{ steps.surum.outputs.name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Sürüm elle açılmışsa (notları önceden yazılmışsa) yalnızca APK eklenir.
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            # Notlar: açıklamalı etiketin mesajı; yoksa GitHub'ın commit listesi.
+            git tag -l --format='%(contents)' "$TAG" > notlar.md
+            if [ -s notlar.md ]; then
+              gh release create "$TAG" "$FILE" --title "$TITLE" --notes-file notlar.md --verify-tag
+            else
+              gh release create "$TAG" "$FILE" --title "$TITLE" --generate-notes --verify-tag
+            fi
+          fi
+
+      - name: Anahtarı sil
+        if: always()
+        run: rm -f "$RUNNER_TEMP/pano-release.jks"

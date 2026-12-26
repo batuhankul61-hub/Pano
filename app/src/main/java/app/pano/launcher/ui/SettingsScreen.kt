@@ -718,7 +718,7 @@ private fun UpdateSettings() {
             val s = status
             if (s is app.pano.launcher.update.Updater.Status.Available) {
                 SmallButton("Güncelle", enabled = true, color = Accent.Green) {
-                    scope.launch { up.downloadAndInstall(context, s.release) }
+                    up.startDownload(context, s.release)
                 }
             }
             SmallButton(

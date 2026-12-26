@@ -20,6 +20,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -112,8 +117,35 @@ object Updater {
         }
     }
 
+    /**
+     * Uygulama boyunca yaşayan iş alanı. İndirme eskiden Ayarlar ekranının coroutine alanında çalışıyordu; ekran
+     * yeniden kurulunca (tema geçişi, ekran değişimi) iş tam %100'de iptal oluyor, durum "İndiriliyor… %100"de
+     * kalıyor ve "Denetle" kilitli olduğu için yeniden denenemiyordu (araçta 26.12.2026 görüldü).
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+
+    /** İndirmeyi ekrandan bağımsız başlatır; zaten sürüyorsa yeniden başlatmaz. */
+    fun startDownload(context: Context, release: Release) {
+        if (job?.isActive == true) return
+        val app = context.applicationContext
+        job = scope.launch {
+            try {
+                downloadAndInstall(app, release)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "güncelleme: $e")
+                _status.value = Status.Failed("Güncellenemedi: ${e.message}")
+            } finally {
+                // Hangi yoldan çıkılırsa çıkılsın "İndiriliyor"da asılı kalmasın.
+                if (_status.value is Status.Downloading) _status.value = Status.Failed("İndirme yarıda kaldı. Tekrar dene.")
+            }
+        }
+    }
+
     /** APK'yı indirir ve yükleyiciyi başlatır. */
-    suspend fun downloadAndInstall(context: Context, release: Release) {
+    private suspend fun downloadAndInstall(context: Context, release: Release) {
         val app = context.applicationContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(app, "Pano'nun uygulama yüklemesine izin ver, sonra tekrar Güncelle'ye bas", Toast.LENGTH_LONG).show()
@@ -155,6 +187,7 @@ object Updater {
             _status.value = Status.Failed("İndirilemedi. Tekrar dene.")
             return
         }
+        Log.i(TAG, "indirildi (${file.length()} bayt), yükleme başlıyor")
         _status.value = Status.Installing
         withContext(Dispatchers.IO) { install(app, file) }
     }

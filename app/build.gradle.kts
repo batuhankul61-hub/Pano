@@ -24,12 +24,20 @@ android {
         versionName = "0.2.$gitCommitCount"
     }
 
-    // Release imzası: proje kökündeki keystore.properties'ten okunur (depoya girmez).
-    // Dosya yoksa derleme kırılmaz; debug anahtarıyla imzalanır ve uyarı basılır.
+    // Release imzası: önce proje kökündeki keystore.properties (depoya girmez), yoksa ortam değişkenleri
+    // (GitHub Actions: PANO_KEYSTORE_FILE, PANO_KEYSTORE_PASSWORD, PANO_KEY_ALIAS, PANO_KEY_PASSWORD; değerler
+    // depo Secret'larından gelir). İkisi de yoksa derleme kırılmaz; debug anahtarıyla imzalanır ve uyarı basılır.
     val keystoreProps = Properties()
     val keystoreFile = rootProject.file("keystore.properties")
-    val hasReleaseKey = keystoreFile.exists()
-    if (hasReleaseKey) keystoreFile.inputStream().use { keystoreProps.load(it) }
+    if (keystoreFile.exists()) {
+        keystoreFile.inputStream().use { keystoreProps.load(it) }
+    } else if (!System.getenv("PANO_KEYSTORE_FILE").isNullOrBlank()) {
+        keystoreProps["storeFile"] = System.getenv("PANO_KEYSTORE_FILE")
+        keystoreProps["storePassword"] = System.getenv("PANO_KEYSTORE_PASSWORD").orEmpty()
+        keystoreProps["keyAlias"] = System.getenv("PANO_KEY_ALIAS").orEmpty()
+        keystoreProps["keyPassword"] = System.getenv("PANO_KEY_PASSWORD").orEmpty()
+    }
+    val hasReleaseKey = keystoreProps.getProperty("storeFile") != null
 
     signingConfigs {
         if (hasReleaseKey) {
