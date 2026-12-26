@@ -32,7 +32,8 @@ import java.net.ConnectException
  *
  * Göstergeyi değiştiren çağrı uygulamalara kapalı olduğu için komutlar cihazın kendi ADB kabuğundan gider ([AdbShell]).
  * Sıra `scripts/gosterge-dene.sh` ile aynı: önce bekçi, sonra Pano ekranı, sonra 16 → 3 sn → 35; dönüşte 18 → 1 sn → 0,
- * en son Pano ekranı kapanır (göstergede donuk kare kalmasın). Yalnızca bu dört komut kullanılır ([CODES]).
+ * en son Pano ekranı kapanır (göstergede donuk kare kalmasın). Bu dört komut ([CODES]) ve geliştirici
+ * modundaki gizleme komutları ([Overlay]) dışında komut gönderilmez.
  *
  * Geri dönüş Pano'ya bağlı değildir: kabukta ayrı oturumda bir bekçi süreci çalışır ([guard]). Pano saniyede bir işaret
  * yazar; süreç ölürse ~1 sn, harita göstergedeyken ana iş parçacığı donarsa ~[SHOWN_MISSES] sn içinde bekçi aracın göstergesini getirir. Her görünüm
@@ -45,8 +46,16 @@ object ClusterMap {
     internal const val SHOW = 35
     internal const val BACK = 18
     internal const val NORMAL = 0
-    /** Göstergeye gönderilebilecek komutların tamamı. 29/30/31 (boyut) ve 1 (Qt bağlantısını koparır) asla eklenmez. */
+    /** Haritayı açıp kapatan komutlar; bunların dışında yalnızca [Overlay] komutları gönderilebilir. 29/30/31 (boyut) ve 1 (Qt bağlantısını koparır) asla eklenmez. */
     internal val CODES = setOf(WAIT, SHOW, BACK, NORMAL)
+
+    /**
+     * Geliştirici modu: BYD'nin haritanın üstüne çizdiği katmanları gizleme denemesi (ClusterDebug komut listesinden;
+     * Atto 2'de DENENMEDİ, etkisiz kalabilir). Yalnızca harita göstergedeyken gönderilir; harita kapanınca geri açılır.
+     */
+    enum class Overlay(val hide: Int, val show: Int) { AdasBox(13, 12), LightIcons(257, 258), AdasIcons(259, 260) }
+
+    private val OVERLAY_CODES = Overlay.entries.flatMap { listOf(it.hide, it.show) }.toSet()
 
     /** Bekçinin işaretsiz beklediği tur (her tur ~1 sn): açılırken uzun, harita göstergedeyken ("s" önekli işaret) kısa. */
     internal const val MISSES = 8
@@ -82,6 +91,22 @@ object ClusterMap {
     private var beatAt = 0L
     private var shown = false
 
+    private val _hidden = MutableStateFlow<Set<Overlay>>(emptySet())
+    /** Gizlenmesi istenen katmanlar. Kalıcı değil: Pano yeniden başlayınca boşalır. */
+    val hidden: StateFlow<Set<Overlay>> = _hidden.asStateFlow()
+    private val _replies = MutableStateFlow<Map<Overlay, Boolean>>(emptyMap())
+    /** Aracın son komuta yanıtı: true = kabul etti (görüntünün değiştiği anlamına gelmez), false = reddetti. */
+    val replies: StateFlow<Map<Overlay, Boolean>> = _replies.asStateFlow()
+    /** Bu oturumda araca gönderilmiş son hâl; içindeki her katman kapanışta geri açılır. */
+    private val sent = LinkedHashMap<Overlay, Boolean>()
+
+    /** Ana iş parçacığından çağrılmalı. Harita göstergede değilse gösterildiğinde uygulanır. */
+    fun setHidden(overlay: Overlay, hide: Boolean) {
+        _hidden.value = if (hide) _hidden.value + overlay else _hidden.value - overlay
+    }
+
+    fun showAllOverlays() { _hidden.value = emptySet() }
+
     // Okuyucular ayrı iş parçacığında: araç servisi takılırsa yalnızca okuma durur, süre denetimi sürer.
     private var watchers: List<Job> = emptyList()
     private val _speed = MutableStateFlow<Int?>(null)
@@ -101,6 +126,8 @@ object ClusterMap {
         VehicleHub.start(context)
         stopReason = null
         shown = false
+        sent.clear()
+        _replies.value = emptyMap()
         startWatchers(context.applicationContext)
         token = SystemClock.elapsedRealtime().toString(36)
         _status.value = Status(Phase.Connecting)
@@ -193,7 +220,14 @@ object ClusterMap {
         _status.value = Status(Phase.Closing)
         val back = !switched || bringBack()
         // Bekçi artık gerekmiyor. Geri getirme doğrulanmadıysa bırakılır, işini kendisi bitirir.
-        if (back) runCatching { sh(release(token)) }
+        if (back) {
+            // Gizlenen katmanlar geri açılmadan bekçi bırakılmaz; olmazsa bekçi kendisi açar.
+            val reopened = sent.isEmpty() || runCatching { accepted(sh(reopen(sent.keys), 6_000), sent.size) }.getOrDefault(false)
+            Log.i(TAG, "gizlenenler geri açıldı: $reopened")
+            if (reopened) runCatching { sh(release(token)) }
+        }
+        sent.clear()
+        _replies.value = emptyMap()
         activity?.finish()
         activity = null
         watchers.forEach { it.cancel() }
@@ -215,6 +249,7 @@ object ClusterMap {
             requireSafe()
             if (needsScreen && activity == null) throw Stop("Harita ekranı kapandı")
             if (done?.invoke() == true) return true
+            if (shown) syncOverlays()
             if (shown && _status.value.phase == Phase.Shown) _status.value = Status(Phase.Shown, warningsReadable = warningsReadable)
             if (SystemClock.elapsedRealtime() - beatAt >= if (shown) SHOWN_BEAT_MS else BEAT_MS) beat()
             val left = end?.let { it - SystemClock.elapsedRealtime() } ?: CHECK_MS
@@ -245,6 +280,21 @@ object ClusterMap {
             throw Stop("Hız araçtan okunamadı", safety = true)
         }
         warnings.firstOrNull()?.let { throw Stop("Araç uyarısı: $it", safety = true) }
+    }
+
+    /** İstenen gizleme hâlini araca gönderir. Reddedilen komut haritayı kapatmaz, yalnızca ayar satırında yazar. */
+    private suspend fun syncOverlays() {
+        for (o in Overlay.entries) {
+            val hide = o in _hidden.value
+            if (hide == (sent[o] ?: false)) continue
+            sent[o] = hide
+            // Geri açma listesi komuttan önce yazılır: Pano hemen ardından ölse de bekçi katmanı açar.
+            val reply = sh("${beat(token, ++beats, shown)} && ${remember(token, sent.keys)} && ${call(if (hide) o.hide else o.show)}")
+            Log.i(TAG, "katman $o gizli=$hide: $reply")
+            if (!alive(reply)) throw Stop("Geri getirme görevi durdu")
+            beatAt = SystemClock.elapsedRealtime()
+            _replies.value = _replies.value + (o to accepted(reply, 1))
+        }
     }
 
     private suspend fun beat() {
@@ -306,11 +356,17 @@ object ClusterMap {
     }
 
     internal fun call(code: Int): String {
-        require(code in CODES) { "izinsiz gösterge komutu: $code" }
+        require(code in CODES || code in OVERLAY_CODES) { "izinsiz gösterge komutu: $code" }
         return "service call AutoContainer 2 i32 1000 i32 $code s16 \"\""
     }
 
     internal val RESTORE = "${call(BACK)}; sleep 1; ${call(NORMAL)}"
+
+    /** Gizlenen katmanları geri açan komutlar. */
+    internal fun reopen(overlays: Collection<Overlay>) = overlays.joinToString("; ") { call(it.show) }
+
+    /** Geri açma komutlarını bekçinin çalıştıracağı dosyaya yazar. */
+    internal fun remember(token: String, overlays: Collection<Overlay>) = "echo '${reopen(overlays)}' > ${file(token)}.gizli"
 
     internal fun open(token: String) =
         "am start --display $DISPLAY -n app.pano.launcher/.cluster.ClusterActivity --es ${ClusterActivity.EXTRA_SESSION} $token"
@@ -326,11 +382,11 @@ object ClusterMap {
         val f = file(token)
         val body = "echo \$\$ > $f.pid; son=; bos=0; sinir=$MISSES; " +
             "while [ \$bos -lt \$sinir ]; do sleep 1; simdi=\$(cat $f 2>/dev/null); " +
-            "if [ \"\$simdi\" = bitti ]; then rm -f $f $f.pid; exit 0; fi; " +
+            "if [ \"\$simdi\" = bitti ]; then rm -f $f $f.pid $f.gizli; exit 0; fi; " +
             "[ -d /proc/$pid ] || break; " +
             "if [ \"\$simdi\" = \"\$son\" ]; then bos=\$((bos+1)); else bos=0; son=\$simdi; fi; " +
             "case \"\$simdi\" in s*) sinir=$SHOWN_MISSES;; esac; done; " +
-            "rm -f $f.pid; $RESTORE; sleep 2; $RESTORE; rm -f $f"
+            "rm -f $f.pid; $RESTORE; sleep 2; $RESTORE; [ -f $f.gizli ] && sh $f.gizli; rm -f $f $f.gizli"
         return "setsid sh -c '$body' </dev/null >/dev/null 2>&1 & sleep 1; ${beat(token, 0)}"
     }
 

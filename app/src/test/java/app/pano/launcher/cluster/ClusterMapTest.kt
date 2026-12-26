@@ -24,6 +24,15 @@ class ClusterMapTest {
         assertFalse(ClusterMap.alive(""))
     }
 
+    @Test fun `gizlenen katmanlar geri açılır`() {
+        val o = ClusterMap.Overlay.entries
+        assertEquals(listOf(13 to 12, 257 to 258, 259 to 260), o.map { it.hide to it.show })
+        val codes = Regex("i32 1000 i32 (\\d+)").findAll(ClusterMap.reopen(o)).map { it.groupValues[1].toInt() }.toList()
+        assertEquals(listOf(12, 258, 260), codes)
+        assertTrue("t.gizli" in ClusterMap.remember("t", o))
+        assertTrue("[ -f /data/local/tmp/pano_gosterge_t.gizli ] && sh" in ClusterMap.guard("t", 7))
+    }
+
     @Test fun `harita göstergedeyken bekçi daha kısa bekler`() {
         val g = ClusterMap.guard("t", 7)
         assertTrue("sinir=8; while" in g)

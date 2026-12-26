@@ -290,6 +290,7 @@ private fun CarSection() {
     }
     // Kapı kilidi, koltuk ve direksiyon ısıtma: yalnızca araçtan okunabiliyorsa çizilir.
     QuickSettingsScreen(scroll = false, part = QuickPart.Vehicle, onClose = {})
+    Group("Geliştirici") { DeveloperSettings() }
 }
 
 @Composable
@@ -573,6 +574,44 @@ private fun ClusterMapSetting() {
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
     ) { on -> if (on) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
+}
+
+/** Araçta denenmemiş seçenekler. Vites ya da park koşulu bilerek yok. */
+@Composable
+private fun DeveloperSettings() {
+    val style = LocalStyle.current
+    SwitchRowSetting(
+        "Geliştirici modu", "Araçta denenmemiş seçenekleri gösterir", style.developerMode,
+    ) { on ->
+        if (!on) ClusterMap.showAllOverlays()
+        Settings.update { it.copy(developerMode = on) }
+    }
+    if (!style.developerMode) return
+    val status by ClusterMap.status.collectAsState()
+    val hidden by ClusterMap.hidden.collectAsState()
+    val replies by ClusterMap.replies.collectAsState()
+    @Composable
+    fun Hide(overlays: List<ClusterMap.Overlay>, title: String, what: String, detail: String? = null) {
+        val on = overlays.all { it in hidden }
+        Divider()
+        SwitchRowSetting(
+            title,
+            when {
+                status.phase != ClusterMap.Phase.Shown -> if (on) "Harita göstergeye gelince uygulanır" else what
+                overlays.any { replies[it] == false } -> "Araç komutu kabul etmedi"
+                overlays.all { replies[it] == true } -> if (on) "Kapatma komutu gitti; göstergeye bak" else "Geri açma komutu gitti; göstergeye bak"
+                else -> what
+            },
+            on,
+            detail = detail,
+        ) { hide -> overlays.forEach { ClusterMap.setHidden(it, hide) } }
+    }
+    Hide(listOf(ClusterMap.Overlay.AdasBox), "Sürüş destek kutusunu gizle", "Göstergenin sağındaki kutu; kapatınca geri açılır")
+    Hide(
+        listOf(ClusterMap.Overlay.LightIcons, ClusterMap.Overlay.AdasIcons),
+        "İkaz simgelerini gizle", "Işık ve sürüş destek simgelerinin hepsi; kapatınca geri açılır",
+        detail = "İkisi de yalnızca harita göstergedeyken çalışır; harita kapanınca kendiliğinden geri açılır. İkaz simgeleri gizliyken gerçek uyarılar da görünmeyebilir.",
+    )
 }
 
 /** Navigasyon yönünü göstergeye gönderme; köprü yoksa anahtar yerine nedeni yazar. */

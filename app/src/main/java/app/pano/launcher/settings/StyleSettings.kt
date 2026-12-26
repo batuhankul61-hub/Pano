@@ -94,6 +94,8 @@ data class StyleSettings(
     val vehicleCommands: Boolean = false,
     /** Navigasyon yönü sürücü göstergesine gönderilsin mi (`navigation/ClusterNav.kt`). Araçta denenmedi; varsayılan kapalı. */
     val clusterGuidance: Boolean = false,
+    /** Araçta denenmemiş seçenekleri gösterir (Ayarlar › Araç). */
+    val developerMode: Boolean = false,
     val theme: ThemeMode = ThemeMode.Auto,
     val look: VisualTheme = VisualTheme.Ufuk,
     val map: MapStyle = MapStyle.Clean,
@@ -115,7 +117,7 @@ object Settings {
     private const val THEME = "visualTheme"
 
     /** Kaldırılan ayarların anahtarları; ilk kayıtta silinir. */
-    private val obsolete = listOf("layout", "look", "developerMode", "dock", "accent", "font")
+    private val obsolete = listOf("layout", "look", "dock", "accent", "font")
     private var prefs: SharedPreferences? = null
     private val _state = mutableStateOf(StyleSettings())
     val state: State<StyleSettings> = _state
@@ -131,6 +133,7 @@ object Settings {
             drivingLock = p.getBoolean("drivingLock", d.drivingLock),
             vehicleCommands = p.getBoolean("vehicleCommands", d.vehicleCommands),
             clusterGuidance = p.getBoolean("clusterGuidance", d.clusterGuidance),
+            developerMode = p.getBoolean("developerMode", d.developerMode),
             theme = enumOr(p.getString("theme", null), d.theme),
             look = enumOr(p.getString(THEME, null), VisualTheme.fromLegacy(p.getString("layout", null), p.getString("look", null)) ?: d.look),
             map = enumOr(p.getString("map", null), d.map),
@@ -150,6 +153,7 @@ object Settings {
             ?.putBoolean("drivingLock", s.drivingLock)
             ?.putBoolean("vehicleCommands", s.vehicleCommands)
             ?.putBoolean("clusterGuidance", s.clusterGuidance)
+            ?.putBoolean("developerMode", s.developerMode)
             ?.putString("theme", s.theme.name)
             ?.putString(THEME, s.look.name)
             ?.putString("map", s.map.name)
