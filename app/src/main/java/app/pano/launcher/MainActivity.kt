@@ -150,6 +150,12 @@ class MainActivity : ComponentActivity() {
         app.pano.launcher.assistant.VoiceKey.onResume(this)
     }
 
+    /** Pano kapatıldı (süreç hizmetler yüzünden yaşayabilir): sürücü göstergesi araca geri verilir. */
+    override fun onDestroy() {
+        if (!isChangingConfigurations) app.pano.launcher.cluster.ClusterMap.stop("Pano kapatıldı")
+        super.onDestroy()
+    }
+
     override fun onPause() {
         app.pano.launcher.assistant.VoiceKey.onPause(this)
         super.onPause()
