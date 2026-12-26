@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,6 +52,7 @@ import app.pano.launcher.navigation.PanoNav
 import app.pano.launcher.ui.LiveMap
 import app.pano.launcher.ui.hasLocationPermission
 import app.pano.launcher.ui.rememberMapControls
+import app.pano.launcher.ui.theme.DarkPano
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.PanoColors
 import app.pano.launcher.vehicle.Gear
@@ -86,11 +88,17 @@ private const val SAFE_BOTTOM = 372
  */
 @Composable
 fun ClusterScreen(grid: Boolean = false) {
-    val colors = LocalPano.current
+    // Gösterge her zaman gece görünümünde: gündüz hâli olan temalarda (Ufuk, CarPlay, Klasik) BYD'nin koyu katmanları
+    // açık zeminde yamalı duruyordu.
+    val colors = LocalPano.current.let { if (it.isDark) it else DarkPano }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         // Gerçek piksel genişliği ne olursa olsun tuval 1280 birim: yoğunluk buna göre ayarlanır.
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        CompositionLocalProvider(LocalDensity provides Density(widthPx / CANVAS_W, fontScale = 1f)) {
+        CompositionLocalProvider(
+            LocalDensity provides Density(widthPx / CANVAS_W, fontScale = 1f),
+            LocalPano provides colors,
+            LocalTextStyle provides LocalTextStyle.current.copy(color = colors.text),
+        ) {
             ClusterCanvas(colors)
             if (grid) CalibrationGrid()
         }
@@ -149,7 +157,7 @@ private fun ClusterCanvas(colors: PanoColors) {
         LiveMap(
             Modifier.fillMaxSize(), dark = true, showLocation = granted,
             bottomInset = (480 - SAFE_BOTTOM) / 480f, endInset = (CANVAS_W - SAFE_END) / CANVAS_W,
-            horizon = true, startInset = MAP_START / CANVAS_W, puckScale = 0.35f,
+            horizon = true, startInset = MAP_START / CANVAS_W, puckScale = 0.35f, cityFallback = true,
         )
         // Hıza göre yakınlık: yavaşta yakın, hızlıyken daha uzağı göster.
         val zoom = when (val s = vehicle.speedKmh) {
@@ -191,9 +199,11 @@ private fun ClusterCanvas(colors: PanoColors) {
 
 /** Haritanın kenarlarının karıştığı renk: zeminin en koyu tonu. */
 private fun baseColor(colors: PanoColors): Color = when {
-    colors.horizon && colors.accent != null -> Color(0xFF0B1020)
+    colors.horizon -> Color(0xFF0B1020)
     colors.panorama -> Color(0xFF02040A)
     colors.hyper -> Color(0xFF0A0A0C)
+    colors.alloy -> Color(0xFF0A0607)
+    colors.titan -> Color(0xFF0E1215)
     else -> colors.background
 }
 
@@ -229,21 +239,30 @@ private fun backdrop(colors: PanoColors): Brush {
         colors.horizon && a != null -> Brush.verticalGradient(listOf(Color(0xFF0B1020), Color(0xFF1A1830), a.copy(alpha = 0.18f)))
         colors.panorama -> Brush.verticalGradient(listOf(Color(0xFF02040A), Color(0xFF07101E)))
         colors.hyper -> Brush.verticalGradient(listOf(Color(0xFF141416), Color(0xFF0A0A0C)))
+        colors.alloy -> Brush.verticalGradient(listOf(Color(0xFF1A0D0E), Color(0xFF0A0607)))
+        colors.titan -> Brush.verticalGradient(listOf(Color(0xFF1A2126), Color(0xFF0E1215)))
         else -> Brush.verticalGradient(listOf(colors.background, colors.background))
     }
 }
 
-/** Temaya özgü süs: Panoramik'te üstte ışık çizgisi, HyperX'te ortada eğik enerji yarığı, Gece Ufku'nda ufuk çizgisi. */
+/**
+ * Temaya özgü süs. Üst (y 0–50) ve alt (y 377'den aşağı) BYD bantlarının altında kalanı görünmediği için süsler
+ * güvenli alanın kenarlarında: Panoramik'te üstte mavi ışık çizgisi, HyperX'te eğik kırmızı yarık, Gece Ufku'nda ufuk
+ * çizgisi, Kızıl Alaşım'da hız bloğunun yanında altın pah, Titan'da altta ölçüm çentikleri. Ufuk / CarPlay / Klasik sade.
+ */
 @Composable
 private fun ThemeDecor(colors: PanoColors, accent: Color) {
     Canvas(Modifier.fillMaxSize()) {
+        val u = size.width / CANVAS_W
         when {
             colors.panorama -> {
-                drawRect(Brush.horizontalGradient(listOf(Color.Transparent, accent, Color.Transparent)), Offset(0f, 0f), size.copy(height = 3.dp.toPx()))
-                drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0.12f), Color.Transparent)), Offset(0f, 3.dp.toPx()), size.copy(height = 40.dp.toPx()))
+                val y = (SAFE_TOP - 6) * u
+                drawRect(Brush.horizontalGradient(listOf(Color.Transparent, accent, Color.Transparent)), Offset(0f, y), size.copy(height = 2 * u))
+                drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0.10f), Color.Transparent), startY = y, endY = y + 40 * u),
+                    Offset(0f, y + 2 * u), size.copy(height = 40 * u))
             }
             colors.hyper -> {
-                val w = 46.dp.toPx(); val skew = size.height * 0.40f; val cx = 330.dp.toPx()
+                val w = 46 * u; val skew = size.height * 0.40f; val cx = 330 * u
                 val path = Path().apply {
                     moveTo(cx - w / 2 + skew / 2, 0f); lineTo(cx + w / 2 + skew / 2, 0f)
                     lineTo(cx + w / 2 - skew / 2, size.height); lineTo(cx - w / 2 - skew / 2, size.height); close()
@@ -251,8 +270,24 @@ private fun ThemeDecor(colors: PanoColors, accent: Color) {
                 drawPath(path, Brush.horizontalGradient(listOf(accent.copy(alpha = 0f), accent.copy(alpha = 0.35f), accent.copy(alpha = 0f)), startX = cx - w * 2, endX = cx + w * 2))
             }
             colors.horizon -> {
-                val y = (SAFE_BOTTOM - 8).dp.toPx()
-                drawLine(Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.7f), Color.Transparent)), Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
+                val y = (SAFE_BOTTOM + 2) * u
+                drawLine(Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.7f), Color.Transparent)), Offset(0f, y), Offset(size.width, y), 2 * u)
+            }
+            colors.alloy -> {
+                // Hız bloğunun sağında eğik altın pah: üstte ve altta kısa kırık.
+                val x = (MAP_START - 10) * u; val top = (SAFE_TOP + 20) * u; val bottom = (SAFE_BOTTOM - 20) * u; val k = 18 * u
+                val path = Path().apply { moveTo(x - k, top); lineTo(x, top + k); lineTo(x, bottom - k); lineTo(x - k, bottom) }
+                drawPath(path, Brush.verticalGradient(listOf(accent.copy(alpha = 0f), accent.copy(alpha = 0.75f), accent.copy(alpha = 0f)), startY = top, endY = bottom),
+                    style = Stroke(width = 2.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            colors.titan -> {
+                // Alt kenarda ölçüm çentikleri: her 20 birimde kısa, her 100'de uzun.
+                val y = (SAFE_BOTTOM + 2) * u
+                for (x in SAFE_START..SAFE_END step 20) {
+                    val long = x % 100 == 0
+                    drawLine(if (long) accent.copy(alpha = 0.55f) else colors.tertiary.copy(alpha = 0.5f),
+                        Offset(x * u, y), Offset(x * u, y - (if (long) 10 else 5) * u), 1.5f * u)
+                }
             }
         }
     }

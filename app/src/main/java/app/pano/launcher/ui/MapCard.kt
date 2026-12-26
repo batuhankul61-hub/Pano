@@ -64,6 +64,7 @@ import org.maplibre.android.style.layers.SymbolLayer
 import app.pano.launcher.ui.theme.linkColor
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
+import app.pano.launcher.ui.theme.TitanPano
 import androidx.compose.runtime.collectAsState
 import app.pano.launcher.navigation.NavPhase
 import app.pano.launcher.navigation.PanoNav
@@ -341,6 +342,8 @@ internal fun LiveMap(
     startInset: Float = 0f,
     /** Araç okunun boyu (1 = varsayılan). Sürücü göstergesinde ok küçük ekranda fazla büyük kalıyordu. */
     puckScale: Float = 1f,
+    /** Kendi gece şehri olmayan temalarda da gece şehri (Titan'ın nötr çelik grisi) çiz: göstergede düz koyu stil seçilmiyor. */
+    cityFallback: Boolean = false,
 ) {
     val context = LocalContext.current
     val holder = checkNotNull(LocalMapHolder.current) { "LiveMap, ProvideMapHolder içinde kullanılmalı" }
@@ -351,7 +354,7 @@ internal fun LiveMap(
 
     val settings = LocalStyle.current
     // Kendi gece haritası olan temalarda (`nightOnly`) harita stili seçimi geçerli değil.
-    val ownMap = settings.look.nightOnly
+    val ownMap = settings.look.nightOnly || cityFallback
     val styleUrl = when {
         ownMap -> MapNightStyle.Dark.url
         dark -> settings.mapNight.url
@@ -360,7 +363,7 @@ internal fun LiveMap(
     // Temanın harita zemini yalnızca sade stillerde; Renkli/Parlak/Lacivert seçildiyse kendi rengi kalır.
     val pano = LocalPano.current
     val plain = ownMap || if (dark) settings.mapNight == MapNightStyle.Dark else settings.map == MapStyle.Clean
-    val land = pano.map?.takeIf { plain }
+    val land = (pano.map ?: TitanPano.map.takeIf { cityFallback })?.takeIf { plain }
     val water = land?.let { lerp(it, pano.accent ?: it, 0.22f) }
     // Gece Ufku paleti dikeyde de aynı gece şehri renklerini kullanır; ufka uzanan kamera yalnız yatayda.
     val night = when {
@@ -370,6 +373,7 @@ internal fun LiveMap(
         pano.hyper -> HyperCity
         pano.alloy -> AlloyCity
         pano.titan -> TitanCity
+        cityFallback -> TitanCity
         else -> null
     }
     val look = MapLook(
