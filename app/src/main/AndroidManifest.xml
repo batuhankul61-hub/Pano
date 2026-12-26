@@ -66,6 +66,8 @@
         </intent>
         <!-- BYD araçta modelin kendi görseli bu eklentiden okunur. -->
         <package android:name="com.byd.carsettings.plugins" />
+        <!-- Navigasyon yönünü sürücü göstergesine aktaran BYD uygulaması (navigation/ClusterNav.kt). -->
+        <package android:name="com.example.amapservice" />
         <!-- Sesli asistan: önce BYD'ninki, yoksa Android'in standart sesli komut / asistan ekranı. -->
         <package android:name="com.byd.vrassistant" />
         <!-- Aracın radyo ekranı (medya merkezi) -->

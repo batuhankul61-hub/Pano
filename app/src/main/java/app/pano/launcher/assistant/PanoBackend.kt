@@ -37,6 +37,8 @@ class PanoBackend(private val context: Context) : AssistantBackend {
     private val turkish = Locale.forLanguageTag("tr-TR")
 
     private companion object {
+        /** Aynı ada uyan kişilerden modele en çok bu kadarı gider. */
+        const val MAX_MATCHES = 5
         /** Müzik uygulaması açıldıktan sonra medya oturumunun belirmesi için beklenen süre. */
         const val MUSIC_WAIT_MS = 5_000L
         /** "Radyoyu aç" gibi isteklerde söylenen ad (normalize edilmiş). */
@@ -302,25 +304,17 @@ class PanoBackend(private val context: Context) : AssistantBackend {
     /** Aranacak kişi: [number] Pano'da kalır, modele yalnızca ad ve son iki hane gider. */
     private data class Callee(val name: String?, val number: String)
 
-    private fun fold(s: String): String =
-        java.text.Normalizer.normalize(s.lowercase(turkish), java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "").replace('ı', 'i')
-
     /** Söylenen numara ya da ad için adaylar: rehber + son aramalardaki adlar. */
-    private suspend fun findCallees(target: String): List<Callee> {
+    private suspend fun findCallees(target: String): ContactMatcher.Result<Callee> {
         val digits = target.filter { it.isDigit() }
         if (digits.length >= 3 && digits.length >= target.count { it.isLetter() }) {
-            return listOf(Callee(null, (if (target.trim().startsWith("+")) "+" else "") + digits))
+            return ContactMatcher.Result(listOf(Callee(null, (if (target.trim().startsWith("+")) "+" else "") + digits)), approximate = false)
         }
-        val q = fold(target.trim())
-        if (q.isEmpty()) return emptyList()
         val contacts = app.pano.launcher.phone.PhoneBook.contacts(context).map { Callee(it.name, it.number) }
         val recents = app.pano.launcher.phone.PhoneBook.recents(context, 200)
             .mapNotNull { r -> r.name?.let { Callee(it, r.number) } }
         val all = (contacts + recents).distinctBy { app.pano.launcher.phone.PhoneBook.digits(it.number) }
-        // Önce tam ad, sonra ad içinde geçen.
-        val exact = all.filter { it.name != null && fold(it.name) == q }
-        return exact.ifEmpty { all.filter { it.name != null && fold(it.name).contains(q) } }.take(5)
+        return ContactMatcher.find(target, all) { it.name }
     }
 
     private fun Callee.describe(): JSONObject = JSONObject().apply {
@@ -329,7 +323,8 @@ class PanoBackend(private val context: Context) : AssistantBackend {
     }
 
     override suspend fun phoneCall(target: String, confirm: Boolean): JSONObject {
-        val found = findCallees(target)
+        val result = findCallees(target)
+        val found = result.items
         if (found.isEmpty()) {
             val canRead = app.pano.launcher.phone.PhoneBook.canReadContacts(context) &&
                 app.pano.launcher.phone.PhoneBook.canReadCalls(context)
@@ -340,10 +335,16 @@ class PanoBackend(private val context: Context) : AssistantBackend {
             )
         }
         if (found.size > 1) {
-            return JSONObject().put("matches", JSONArray(found.map { it.describe() }))
+            return JSONObject().put("matches", JSONArray(found.take(MAX_MATCHES).map { it.describe() }))
+                .put("total_matches", found.size)
                 .put("note", "Birden çok kişi bulundu; hangisi olduğunu sor, sonra tam adıyla yeniden çağır.")
         }
         val callee = found.single()
+        // Ad yalnızca benziyorsa onaylı gelse bile aranmaz: kullanıcı kaydın gerçek adını duyup onaylamalı.
+        if (result.approximate) {
+            return JSONObject().put("callee", callee.describe()).put("needs_confirmation", true).put("approximate_match", true)
+                .put("note", "Arama yapılmadı. '$target' birebir yok, en yakın kayıt bu. Bunu mu kastettiğini sor; evet derse callee.name'deki tam adla confirm=true çağır.")
+        }
         if (!confirm) {
             return JSONObject().put("callee", callee.describe()).put("needs_confirmation", true)
                 .put("note", "Arama yapılmadı. Kimi arayacağını söyle ve onay iste.")

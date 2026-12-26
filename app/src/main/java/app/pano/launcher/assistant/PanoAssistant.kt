@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +67,8 @@ object PanoAssistant {
     /** Yeniden gönderim için saklanan en uzun konuşma (× 40 ms = 15 sn). */
     private const val MAX_TURN_CHUNKS = 375
 
+    private const val ERROR_SHOWN_MS = 12_000L
+
     val SYSTEM_PROMPT = """
         Sen Pano Asistan'sın: bir BYD elektrikli otomobilin ekranındaki sesli asistan. Kullanıcı büyük ihtimalle araç kullanıyor.
         - Her zaman Türkçe konuş. Cevapların kısa olsun: çoğu zaman tek cümle. Liste okuma, gereksiz açıklama yapma.
@@ -77,7 +80,7 @@ object PanoAssistant {
         - "Yarın / hafta sonu hava" için weather sonucundaki forecast listesini kullan.
         - "Neredeyiz?" için current_location kullan.
         - "Eve git / evime götür" için navigate_to destination "ev", "işe git" için "iş" ile çağır; kayıtlı adres kullanılır. Kayıtlı değilse kullanıcıya Nereye? kartından kaydedebileceğini söyle, adres uydurma.
-        - "X'i ara / şu numarayı ara" için phone_call kullan: önce confirm=false, kimi arayacağını söyleyip onay iste; yalnızca kullanıcı "evet / ara" derse confirm=true çağır. Onaysız asla arama.
+        - "X'i ara / şu numarayı ara" için phone_call kullan: önce confirm=false, kimi arayacağını söyleyip onay iste; yalnızca kullanıcı "evet / ara" derse confirm=true çağır. Onaysız asla arama. target'a adı eksiz ve duyduğun gibi yaz ("Doğaç'ı ara" → "Doğaç"). approximate_match gelirse kayıttaki adı söyleyip onu mu kastettiğini sor.
         - Araçlarının kapsamadığı bilgiler (otobüs saatleri, haberler, güncel olaylar) için bilmediğini kısaca söyle.
         - Araç verisi yalnızca araçlardan gelir. Bir değer gelmediyse ya da "preview" true ise bilmediğini söyle; asla tahmin etme ya da uydurma.
         - Kapı kilidi, bagaj, ayna, cam, koltuk gibi fiziksel parçaları hareket ettiremezsin; istenirse bunu kısaca söyle.
@@ -87,6 +90,10 @@ object PanoAssistant {
 
     private val _ui = MutableStateFlow(AssistantUi())
     val ui: StateFlow<AssistantUi> = _ui.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    /** Son bağlantının hatası; asistan yeniden bağlanınca silinir. Ayarlar'da anahtarın altında görünür. */
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     private val http by lazy {
         OkHttpClient.Builder()
@@ -143,6 +150,10 @@ object PanoAssistant {
     @Volatile private var sessionLogged = false
     private var resumeHandle: String? = null
     private var apiKey: String? = null
+    /** Rehberdeki adlar (numarasız); yalnızca oturum boyunca bellekte durur ([ContactHints]). */
+    private var contactNames: List<String> = emptyList()
+    /** Yeni model bu anahtarda açılmadıysa Pano kapanana kadar yedek model kullanılır. */
+    private var model = LiveProtocol.MODEL
     /** Her bağlantıya bir numara: eski bağlantının geç gelen olayları yok sayılır. */
     @Volatile private var generation = 0
 
@@ -164,6 +175,7 @@ object PanoAssistant {
         _ui.value = AssistantUi(AssistantPhase.Connecting)
         val gen = ++generation
         scope.launch {
+            val names = async { ContactHints.load(context) }
             val key = withContext(Dispatchers.IO) { AssistantKey.get(context) }
             if (gen != generation) return@launch // bu arada kapatıldı
             if (key.isNullOrEmpty()) {
@@ -171,6 +183,9 @@ object PanoAssistant {
                 scope.launch { delay(6_000); if (_ui.value.phase == AssistantPhase.Error) stop() }
                 return@launch
             }
+            val hints = names.await()
+            if (gen != generation) return@launch
+            contactNames = hints
             runCatching { begin(context, key) }.onFailure {
                 Log.w(TAG, "oturum başlatılamadı: ${it.javaClass.simpleName}")
                 fail("Asistan başlatılamadı.")
@@ -242,6 +257,7 @@ object PanoAssistant {
         app.pano.launcher.media.MediaHub.resumeAfterAssistant()
         backend = null
         apiKey = null
+        contactNames = emptyList()
         resumeHandle = null
         _ui.value = AssistantUi()
         Log.i(TAG, "oturum kapandı")
@@ -251,13 +267,20 @@ object PanoAssistant {
         val key = apiKey ?: return
         val gen = ++generation
         ready = false
+        val names = contactNames
+        val sessionModel = model
         val request = Request.Builder().url(LiveProtocol.url(key)).build()
         // Adres anahtarı içerdiği için loglanmaz.
-        Log.i(TAG, "bağlanıyor (${LiveProtocol.MODEL}${if (resumeHandle != null) ", sürdürülüyor" else ""})")
+        Log.i(TAG, "bağlanıyor ($model${if (resumeHandle != null) ", sürdürülüyor" else ""})")
         ws = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (gen != generation) return
-                webSocket.send(LiveProtocol.setup(SYSTEM_PROMPT + "\n" + nowLine(), AssistantTools.declarations(), resumeHandle))
+                webSocket.send(
+                    LiveProtocol.setup(
+                        SYSTEM_PROMPT + "\n" + nowLine() + ContactHints.prompt(names), AssistantTools.declarations(), resumeHandle,
+                        sessionModel, names.take(ContactHints.MAX_VOCABULARY),
+                    ),
+                )
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) = handle(gen, text)
@@ -267,8 +290,22 @@ object PanoAssistant {
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
                 if (gen != generation) return
-                Log.w(TAG, "sunucu kapattı: $code ${reason.take(120)}")
-                scope.launch { fail(closeMessage(code, reason)) }
+                val message = LiveProtocol.closeMessage(code, reason)
+                Log.w(TAG, "sunucu kapattı: $code $message")
+                scope.launch {
+                    if (gen != generation) return@launch
+                    if (!ready && resumeHandle != null) {
+                        // Google eski oturumu sürdürmedi (süresi dolmuş ya da hâlâ bağlı): bir kez yeni oturum aç.
+                        resumeHandle = null
+                        connect()
+                    } else if (!ready && model == LiveProtocol.MODEL && LiveProtocol.worthFallback(code, reason)) {
+                        Log.w(TAG, "$model açılmadı; yedek modele geçiliyor")
+                        model = LiveProtocol.FALLBACK_MODEL
+                        connect()
+                    } else {
+                        fail(message)
+                    }
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -297,28 +334,18 @@ object PanoAssistant {
         return "- Oturum başında yerel tarih ve saat: $text (${now.zone.id}). Saat sorulursa bunu ve geçen süreyi kullan."
     }
 
-    private fun closeMessage(code: Int, reason: String): String {
-        val r = reason.lowercase()
-        return when {
-            "api key" in r || "permission" in r || "unauth" in r -> "API anahtarı geçersiz ya da yetkisiz."
-            "quota" in r || "exhausted" in r -> "Kota doldu. Biraz sonra yeniden dene."
-            "model" in r && ("not found" in r || "not supported" in r) -> "Model bulunamadı: ${LiveProtocol.MODEL}"
-            code == 1000 -> "Oturum bitti."
-            else -> "Bağlantı kapandı ($code)."
-        }
-    }
-
     private fun fail(message: String) {
         if (!isActive) return
         val wasReady = _ui.value.phase != AssistantPhase.Connecting
         stopSessionParts()
-        _ui.value = AssistantUi(AssistantPhase.Error, error = if (message == "Oturum bitti." && wasReady) null else message)
+        _ui.value = AssistantUi(AssistantPhase.Error, error = if (message == LiveProtocol.SESSION_OVER && wasReady) null else message)
         if (_ui.value.error == null) { stop("sunucu oturumu bitirdi"); return }
         ConversationLog.error(message)
-        // Hata birkaç saniye görünür, sonra kapanır.
+        _lastError.value = message
+        // Hata okunacak kadar görünür, sonra kapanır; metin Ayarlar'da kalır ([lastError]).
         scope.launch {
             val shown = _ui.value
-            delay(6_000)
+            delay(ERROR_SHOWN_MS)
             if (_ui.value === shown) stop("hata")
         }
     }
@@ -350,6 +377,7 @@ object PanoAssistant {
         when (e) {
             LiveEvent.SetupComplete -> scope.launch {
                 ready = true
+                _lastError.value = null
                 lastActivity = SystemClock.uptimeMillis()
                 if (mic == null) {
                     val g = generation

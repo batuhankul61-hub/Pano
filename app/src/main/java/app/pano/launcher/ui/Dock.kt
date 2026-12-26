@@ -45,16 +45,16 @@ fun Dock(climate: ClimateState, current: Screen, onNavigate: (Screen) -> Unit) {
         )
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
             fun toggle(target: Screen) = onNavigate(if (current == target) Screen.Home else target)
-            DockItem(PanoIcons.Apps, "Uygulamalar", { toggle(Screen.Apps) }, active = current == Screen.Apps, tileColor = Color(0xFF3A3A3C))
+            DockItem(PanoIcons.Apps, "Uygulamalar", { toggle(Screen.Apps) }, active = current == Screen.Apps)
             // Uygulamalar dokunulan ikonun yerinden büyüyerek açılır.
             val mapsSrc = rememberLaunchSource()
             val musicSrc = rememberLaunchSource()
             val phoneSrc = rememberLaunchSource()
-            DockItem(PanoIcons.Navigation, "Harita", { Launch.maps(context, mapsSrc.anchor()) }, tileColor = Color(0xFF0A84FF), modifier = Modifier.launchSource(mapsSrc))
-            DockItem(PanoIcons.Music, "Müzik", { Launch.music(context, playing?.packageName, musicSrc.anchor()) }, tileColor = Color(0xFFFF375F), modifier = Modifier.launchSource(musicSrc))
-            DockItem(PanoIcons.Phone, "Telefon", { Launch.phone(context, phoneSrc.anchor()) }, tileColor = Color(0xFF30D158), modifier = Modifier.launchSource(phoneSrc))
-            DockItem(PanoIcons.Fan, "Klima", { toggle(Screen.Climate) }, active = current == Screen.Climate, tileColor = Color(0xFFFF9F0A))
-            DockItem(PanoIcons.Sliders, "Ayarlar", { toggle(Screen.Settings) }, active = current == Screen.Settings, tileColor = Color(0xFF8E8E93))
+            DockItem(PanoIcons.Navigation, "Harita", { Launch.maps(context, mapsSrc.anchor()) }, modifier = Modifier.launchSource(mapsSrc))
+            DockItem(PanoIcons.Music, "Müzik", { Launch.music(context, playing?.packageName, musicSrc.anchor()) }, modifier = Modifier.launchSource(musicSrc))
+            DockItem(PanoIcons.Phone, "Telefon", { Launch.phone(context, phoneSrc.anchor()) }, modifier = Modifier.launchSource(phoneSrc))
+            DockItem(PanoIcons.Fan, "Klima", { toggle(Screen.Climate) }, active = current == Screen.Climate)
+            DockItem(PanoIcons.Sliders, "Ayarlar", { toggle(Screen.Settings) }, active = current == Screen.Settings)
         }
         // Tek bölgeli klimada yolcu sıcaklığı ayrıca gösterilmez.
         if (climate.dualZone) {

@@ -5,26 +5,46 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.Color
 
 enum class ThemeMode(val label: String) { Auto("Otomatik"), Light("Gündüz"), Dark("Gece") }
 
-enum class DockStyle(val label: String) { Mono("Tek renk"), Colored("Renkli") }
+/** Ana ekranın hangi yerleşimle çizildiği; kullanıcı seçmez, [VisualTheme] belirler. */
+enum class LayoutStyle { Pano, CarPlay, Ufuk }
 
-/** null renk = "tek renk": etkin öğeler siyah/beyaz olur. */
-enum class AccentChoice(val label: String, val color: Color?) {
-    Mono("Tek renk", null),
-    Blue("Mavi", Color(0xFF0A84FF)),
-    Green("Yeşil", Color(0xFF30D158)),
-    Orange("Turuncu", Color(0xFFFF9F0A)),
-    Red("Kırmızı", Color(0xFFFF453A)),
-    Purple("Mor", Color(0xFFBF5AF2)),
+/**
+ * Kullanıcının seçtiği tek tema: yerleşim, renk ve şekil dili birlikte gelir. Ayarlar'daki kartlar bu
+ * sırayla dizilir. [nightOnly] temaların yalnızca gece hâli ve kendi gece haritası var; gündüz/gece
+ * seçimi ve harita stilleri onlarda gösterilmez.
+ */
+enum class VisualTheme(val label: String, val layout: LayoutStyle, val nightOnly: Boolean = false) {
+    Ufuk("Ufuk", LayoutStyle.Ufuk),
+    Horizon("Gece Ufku", LayoutStyle.Ufuk, nightOnly = true),
+    Panorama("Panoramik", LayoutStyle.Ufuk, nightOnly = true),
+    HyperX("HyperX", LayoutStyle.Ufuk, nightOnly = true),
+    Alloy("Kızıl Alaşım", LayoutStyle.Ufuk, nightOnly = true),
+    Titan("Titan", LayoutStyle.Ufuk, nightOnly = true),
+    CarPlay("CarPlay", LayoutStyle.CarPlay),
+    Classic("Klasik", LayoutStyle.Pano);
+
+    companion object {
+        /**
+         * Eski sürümde ayrı duran "Arayüz" ([layout]) ve "Görsel tema" ([look]) seçimlerinin karşılığı.
+         * Ekranı yerleşim belirlediği için o öne geçer: CarPlay ve Klasik kendileri olur, Ufuk'ta görsel
+         * tema korunur (kaldırılan Kıyı İzolini → Ufuk). Hiç seçim yoksa null.
+         */
+        fun fromLegacy(layout: String?, look: String?): VisualTheme? = when (layout) {
+            "CarPlay" -> CarPlay
+            "Pano" -> Classic
+            "Ufuk" -> when (look) {
+                "Horizon" -> Horizon
+                "Panorama" -> Panorama
+                "HyperX" -> HyperX
+                else -> Ufuk
+            }
+            else -> null
+        }
+    }
 }
-
-/** Görsel tema: renk, köşe ve desen takımı. Gündüz/gece seçimi ([ThemeMode]) ikisinde de geçerli. */
-enum class VisualTheme(val label: String) { Classic("Klasik"), Izolin("Kıyı İzolini"), Horizon("Gece Ufku"), Panorama("Panoramik"), HyperX("HyperX") }
-
-enum class FontChoice(val label: String) { Inter("Inter"), System("Sistem") }
 
 enum class MapStyle(val label: String, val dayUrl: String) {
     Clean("Sade", "https://tiles.openfreemap.org/styles/positron"),
@@ -56,14 +76,7 @@ enum class RouteColor(val label: String, val casing: String, val line: String) {
     Purple("Mor", "#4A1670", "#C060FF"),
 }
 
-/**
- * Ana ekran düzeni: klasik Pano kartları, iOS / CarPlay havasında cam arayüz ya da haritayı tuval
- * yapan Ufuk (solda araç sütunu, sağda tam harita, altta sabit çubuk).
- */
-enum class LayoutStyle(val label: String) { Pano("Klasik"), CarPlay("CarPlay"), Ufuk("Ufuk") }
-
 data class StyleSettings(
-    val developerMode: Boolean = false,
     /** Araç ekranında WhatsApp / SMS mesajları için kısa banner. */
     val showMessages: Boolean = true,
     /** Aracın alt sistem çubuğunu (BYD: geri, ev, klima) gizler; alttan kaydırınca kısa süre görünür. */
@@ -79,27 +92,30 @@ data class StyleSettings(
      * ve yalnızca park halinde çalışır.
      */
     val vehicleCommands: Boolean = false,
-    val layout: LayoutStyle = LayoutStyle.Pano,
+    /** Navigasyon yönü sürücü göstergesine gönderilsin mi (`navigation/ClusterNav.kt`). Araçta denenmedi; varsayılan kapalı. */
+    val clusterGuidance: Boolean = false,
     val theme: ThemeMode = ThemeMode.Auto,
-    val look: VisualTheme = VisualTheme.Classic,
-    val dock: DockStyle = DockStyle.Mono,
-    val accent: AccentChoice = AccentChoice.Mono,
-    val font: FontChoice = FontChoice.Inter,
+    val look: VisualTheme = VisualTheme.Ufuk,
     val map: MapStyle = MapStyle.Clean,
     val mapNight: MapNightStyle = MapNightStyle.Dark,
     val mapContrast: MapContrast = MapContrast.Normal,
     val mapText: MapTextSize = MapTextSize.Normal,
     val routeColor: RouteColor = RouteColor.Blue,
-)
+) {
+    val layout: LayoutStyle get() = look.layout
+}
 
 val LocalStyle = compositionLocalOf { StyleSettings() }
 
 /**
  * Stil ayarlarını cihazda saklar. Uygulama yeniden açıldığında son seçim geri gelir.
- * "Varsayılanlara dön" her şeyi ilk haline getirir.
  */
 object Settings {
     private const val PREFS = "pano_style"
+    private const val THEME = "visualTheme"
+
+    /** Kaldırılan ayarların anahtarları; ilk kayıtta silinir. */
+    private val obsolete = listOf("layout", "look", "developerMode", "dock", "accent", "font")
     private var prefs: SharedPreferences? = null
     private val _state = mutableStateOf(StyleSettings())
     val state: State<StyleSettings> = _state
@@ -110,17 +126,13 @@ object Settings {
         prefs = p
         val d = StyleSettings()
         _state.value = StyleSettings(
-            developerMode = p.getBoolean("developerMode", d.developerMode),
             showMessages = p.getBoolean("showMessages", d.showMessages),
             hideSystemBar = p.getBoolean("hideSystemBar", d.hideSystemBar),
             drivingLock = p.getBoolean("drivingLock", d.drivingLock),
             vehicleCommands = p.getBoolean("vehicleCommands", d.vehicleCommands),
-            layout = enumOr(p.getString("layout", null), d.layout),
+            clusterGuidance = p.getBoolean("clusterGuidance", d.clusterGuidance),
             theme = enumOr(p.getString("theme", null), d.theme),
-            look = enumOr(p.getString("look", null), d.look),
-            dock = enumOr(p.getString("dock", null), d.dock),
-            accent = enumOr(p.getString("accent", null), d.accent),
-            font = enumOr(p.getString("font", null), d.font),
+            look = enumOr(p.getString(THEME, null), VisualTheme.fromLegacy(p.getString("layout", null), p.getString("look", null)) ?: d.look),
             map = enumOr(p.getString("map", null), d.map),
             mapNight = enumOr(p.getString("mapNight", null), d.mapNight),
             mapContrast = enumOr(p.getString("mapContrast", null), d.mapContrast),
@@ -133,28 +145,20 @@ object Settings {
         val s = transform(_state.value)
         _state.value = s
         prefs?.edit()
-            ?.putBoolean("developerMode", s.developerMode)
             ?.putBoolean("showMessages", s.showMessages)
             ?.putBoolean("hideSystemBar", s.hideSystemBar)
             ?.putBoolean("drivingLock", s.drivingLock)
             ?.putBoolean("vehicleCommands", s.vehicleCommands)
-            ?.putString("layout", s.layout.name)
+            ?.putBoolean("clusterGuidance", s.clusterGuidance)
             ?.putString("theme", s.theme.name)
-            ?.putString("look", s.look.name)
-            ?.putString("dock", s.dock.name)
-            ?.putString("accent", s.accent.name)
-            ?.putString("font", s.font.name)
+            ?.putString(THEME, s.look.name)
             ?.putString("map", s.map.name)
             ?.putString("mapNight", s.mapNight.name)
             ?.putString("mapContrast", s.mapContrast.name)
             ?.putString("mapText", s.mapText.name)
             ?.putString("routeColor", s.routeColor.name)
+            ?.apply { obsolete.forEach { remove(it) } }
             ?.apply()
-    }
-
-    /** Geliştirici modu ve mesaj ayarı korunur, sadece stiller sıfırlanır. */
-    fun resetStyles() = update {
-        StyleSettings(developerMode = it.developerMode, showMessages = it.showMessages, hideSystemBar = it.hideSystemBar, drivingLock = it.drivingLock, vehicleCommands = it.vehicleCommands)
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =

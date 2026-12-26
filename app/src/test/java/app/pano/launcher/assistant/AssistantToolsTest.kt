@@ -123,7 +123,7 @@ class AssistantToolsTest {
 
     @Test fun protocolRoundTrip() {
         val setup = JSONObject(LiveProtocol.setup("talimat", AssistantTools.declarations(), null)).getJSONObject("setup")
-        assertEquals("models/gemini-3.8-live", setup.getString("model"))
+        assertEquals(LiveProtocol.MODEL, setup.getString("model"))
         assertEquals("AUDIO", setup.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
         assertEquals(10, setup.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations").length())
 

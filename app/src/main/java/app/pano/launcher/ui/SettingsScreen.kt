@@ -20,8 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,10 +34,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,12 +58,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import app.pano.launcher.Launch
+import app.pano.launcher.assistant.PanoAssistant
 import app.pano.launcher.assistant.AssistantKey
 import app.pano.launcher.media.MediaHub
-import app.pano.launcher.settings.AccentChoice
-import app.pano.launcher.settings.DockStyle
-import app.pano.launcher.settings.FontChoice
-import app.pano.launcher.settings.LayoutStyle
+import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.MapContrast
 import app.pano.launcher.settings.MapNightStyle
@@ -67,7 +69,6 @@ import app.pano.launcher.settings.MapStyle
 import app.pano.launcher.settings.MapTextSize
 import app.pano.launcher.settings.RouteColor
 import app.pano.launcher.settings.Settings
-import app.pano.launcher.settings.ThemeMode
 import app.pano.launcher.settings.VisualTheme
 import app.pano.launcher.ui.theme.Corner
 import app.pano.launcher.ui.theme.corner
@@ -78,53 +79,51 @@ import app.pano.launcher.ui.theme.linkColor
 private val VERSION get() = "${app.pano.launcher.update.Updater.currentName} (${app.pano.launcher.update.Updater.currentCode})"
 
 /** Ayarlar ekranının bölümleri. Soldaki listede bu sırayla görünür. */
-private enum class SettingsSection(val title: String, val icon: ImageVector, val tile: Color) {
-    General("Genel", PanoIcons.Home, Color(0xFF8E8E93)),
-    Notifications("Bildirimler", PanoIcons.Message, Color(0xFFFF453A)),
-    Appearance("Görünüm", PanoIcons.Sun, Color(0xFF0A84FF)),
-    Driving("Sürüş ve araç", PanoIcons.Car, Color(0xFF30D158)),
-    Assistant("Pano Asistan", PanoIcons.Assistant, Color(0xFFBF5AF2)),
-    Update("Güncelleme", PanoIcons.Sync, Color(0xFF64D2FF)),
-    Developer("Geliştirici", PanoIcons.Bolt, Color(0xFFFF9F0A)),
+private enum class SettingsSection(val title: String, val icon: ImageVector) {
+    Appearance("Görünüm", PanoIcons.Display),
+    Map("Harita", PanoIcons.Map),
+    System("Ekran ve sistem", PanoIcons.Sun),
+    Car("Araç", PanoIcons.Car),
+    Messages("Bildirim ve asistan", PanoIcons.Message),
+    Update("Güncelleme", PanoIcons.Sync),
 }
 
 /**
- * Solda bölüm listesi, sağda seçili bölümün ayarları. Klasik düzende tam ekran, CarPlay'de
- * sağ ekranda (daha dar) açılır; liste genişliği alana göre ayarlanır.
+ * Solda bölüm listesi, sağda seçili bölümün ayarları. Geniş ve basık alanda (Panoramik'in kartı, Klasik)
+ * başlık listenin üstünde durur ki sağdaki alan kartın boyunu tam kullansın; dar alanda en üstte.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
-    var section by rememberSaveable { mutableStateOf(SettingsSection.General) }
+    var section by rememberSaveable { mutableStateOf(SettingsSection.Appearance) }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        ScreenHeader("Ayarlar", onBack)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sideHeader = maxWidth > 1250.dp
+        val navWidth = if (sideHeader) 300.dp else if (maxWidth > 900.dp) 250.dp else 214.dp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (!sideHeader) ScreenHeader("Ayarlar", onBack)
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.width(navWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (sideHeader) ScreenHeader("Ayarlar", onBack)
+                    SectionList(section, { section = it }, Modifier.weight(1f).fillMaxWidth())
+                }
 
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val navWidth = if (maxWidth > 1000.dp) 300.dp else 214.dp
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                SectionList(section, { section = it }, Modifier.width(navWidth).fillMaxHeight())
-
-                // Her bölüm kendi kaydırma durumuyla açılır (bölüm değişince en üstten başlar).
-                key(section) {
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        when (section) {
-                            SettingsSection.General -> GeneralSection()
-                            SettingsSection.Notifications -> NotificationSection()
-                            SettingsSection.Appearance -> AppearanceSection { section = SettingsSection.Developer }
-                            SettingsSection.Driving -> DrivingSection()
-                            SettingsSection.Assistant -> {
-                                Group("Gemini Live") {
-                                    AssistantKeySettings()
-                                    Divider()
-                                    VoiceKeySetting()
-                                }
-                                Group("Konuşma günlüğü") { AssistantLogSettings() }
+                if (section == SettingsSection.Appearance) {
+                    ThemePicker(Modifier.weight(1f).fillMaxHeight())
+                } else {
+                    // Her bölüm kendi kaydırma durumuyla açılır (bölüm değişince en üstten başlar).
+                    key(section) {
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            when (section) {
+                                SettingsSection.Appearance -> {}
+                                SettingsSection.Map -> MapSection()
+                                SettingsSection.System -> SystemSection()
+                                SettingsSection.Car -> CarSection()
+                                SettingsSection.Messages -> MessagesSection()
+                                SettingsSection.Update -> Group("Pano güncellemesi") { UpdateSettings() }
                             }
-                            SettingsSection.Update -> Group("Pano güncellemesi") { UpdateSettings() }
-                            SettingsSection.Developer -> DeveloperSection()
                         }
                     }
                 }
@@ -133,160 +132,76 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 }
 
+/** HyperX'te seçili tuş: beyaz yazı okunsun diye temanın kırmızısından koyu. */
+private val HyperSelectedBrush = Brush.verticalGradient(listOf(Color(0xFFD3152F), Color(0xFFA30D20)))
+
+/** Panoramik'te seçili satır: sağ kenarı eğik. */
+private val PanoramaRowShape = GenericShape { s, _ ->
+    moveTo(0f, 0f); lineTo(s.width, 0f); lineTo(s.width - s.height * 0.28f, s.height); lineTo(0f, s.height); close()
+}
+
+/**
+ * Bölüm listesi temanın şekil diliyle çizilir: Panoramik'te solu ışıklı eğik satır, HyperX'te klavye
+ * tuşu, Kızıl Alaşım'da pahlı levha, Titan'da çizgili satır, diğerlerinde yumuşak köşeli kart. Satırlar alana yayılır (en az 60 birim).
+ */
 @Composable
 private fun SectionList(selected: SettingsSection, onSelect: (SettingsSection) -> Unit, modifier: Modifier) {
-    val colors = LocalPano.current
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SettingsSection.entries.forEach { s ->
-            val isSel = s == selected
-            val shape = corner(Corner.Control, 20.dp)
-            Row(
-                Modifier.fillMaxWidth().height(64.dp)
-                    .then(if (isSel) Modifier.surface(shape, colors.card, colors.isDark, colors.hairline, elevation = 8.dp) else Modifier.clip(shape))
-                    .clickable(role = Role.Tab) { onSelect(s) }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(s.tile),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(s.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+    val c = LocalPano.current
+    val sections = SettingsSection.entries
+    BoxWithConstraints(modifier) {
+        val gap = if (c.hyper || c.alloy) 10.dp else 6.dp
+        val rowH = ((maxHeight - gap * (sections.size - 1)) / sections.size).coerceIn(60.dp, 78.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
+            sections.forEach { s ->
+                val on = s == selected
+                val look = when {
+                    c.hyper -> Modifier.clip(HyperKeyShape).background(if (on) HyperSelectedBrush else HyperKeyBrush)
+                        .border(2.dp, if (on) HyperRed else c.hairline, HyperKeyShape)
+                    c.alloy -> Modifier.clip(AlloyKeyShape).background(if (on) AlloyKeyOnBrush else AlloyKeyBrush)
+                        .border(1.5.dp, if (on) Gold else c.hairline, AlloyKeyShape)
+                    c.titan -> if (on) {
+                        Modifier.background(TitanSelected).drawBehind { drawRect(c.accent ?: c.text, size = Size(4.dp.toPx(), size.height)) }
+                    } else Modifier.drawBehind { drawRect(c.hairline, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
+                    c.panorama -> if (on) {
+                        Modifier.clip(PanoramaRowShape).background(TileOnBrush).drawBehind { drawRect(c.accent ?: c.text, size = Size(5.dp.toPx(), size.height)) }
+                    } else Modifier.clip(PanoramaRowShape)
+                    else -> {
+                        val shape = corner(Corner.Control, 20.dp)
+                        if (on) Modifier.surface(shape, c.raised, c.isDark, c.hairline, elevation = 8.dp) else Modifier.clip(shape)
+                    }
                 }
-                Text(
-                    s.title, color = if (isSel) colors.text else colors.secondary,
-                    fontSize = 18.sp, fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
-                    modifier = Modifier.padding(start = 14.dp),
-                )
+                val tint = when {
+                    c.hyper -> if (on) Color.White else c.secondary
+                    c.accent != null -> c.accent
+                    else -> if (on) c.text else c.secondary
+                }
+                Row(
+                    Modifier.fillMaxWidth().height(rowH).then(look)
+                        .clickable(role = Role.Tab) { onSelect(s) }
+                        .semantics { this.selected = on }
+                        .padding(start = 18.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(s.icon, contentDescription = null, tint = tint, modifier = Modifier.size(30.dp))
+                    Text(
+                        s.title, color = if (on) c.text else c.secondary, fontSize = 18.sp, lineHeight = 22.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2,
+                        modifier = Modifier.padding(start = 14.dp),
+                    )
+                }
             }
         }
-        Text(
-            "Pano $VERSION",
-            color = colors.tertiary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 14.dp, top = 12.dp),
-        )
     }
 }
 
 @Composable
-private fun GeneralSection() {
+private fun MapSection() {
     val style = LocalStyle.current
-    val context = LocalContext.current
-    // Hızlı ayarlar kartının aynısı (parlaklık, tema, ekranı kapat, bağlantılar, koltuk/direksiyon).
-    Column {
-        Text(
-            "Hızlı ayarlar", color = LocalPano.current.secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 20.dp, bottom = 10.dp),
-        )
-        QuickSettingsScreen(scroll = false, onClose = {})
-    }
-    Group("Sistem") {
-        LinkRow("Android ayarları", "Wi-Fi, Bluetooth, ses, ekran") { Launch.settings(context) }
-        Divider()
-        LinkRow("Varsayılan ana ekran", "Pano'yu ana ekran olarak seç") {
-            Launch.intent(context, Intent(AndroidSettings.ACTION_HOME_SETTINGS))
-        }
-    }
-    Group("Ekran") {
-        SwitchRowSetting(
-            "Sistem çubuklarını gizle",
-            if (app.pano.launcher.system.SystemBars.canApplyGlobal(context)) "Üst ve alt çubuk her yerde gizli; görmek için ekran kenarından kaydır"
-            else "Yalnızca Pano'da. Uygulamalarda da gizlemek için bir kez: adb shell pm grant app.pano.launcher android.permission.WRITE_SECURE_SETTINGS",
-            style.hideSystemBar,
-        ) { on -> Settings.update { it.copy(hideSystemBar = on) } }
-    }
-}
-
-@Composable
-private fun NotificationSection() {
-    val style = LocalStyle.current
-    val context = LocalContext.current
-    val access = MediaHub.hasAccess(context)
-    Group("İzin") {
-        // Erişim açıkken ayar ekranına gitmeye gerek yok; BYD o ekranı açmıyor ("IVI sistemi bu işlemi desteklemiyor").
-        if (access) InfoRow("Bildirim erişimi", "Açık · çalan şarkı gösteriliyor")
-        else LinkRow(
-            "Bildirim erişimi",
-            "Kapalı · çalan şarkı ve mesajlar görünmez. Ayar ekranı açılmazsa bir kez: " +
-                "adb shell cmd notification allow_listener app.pano.launcher/app.pano.launcher.media.MediaListenerService",
-        ) { Launch.notificationAccess(context) }
-    }
-    Group("Mesajlar") {
-        SwitchRowSetting(
-            "Mesaj bildirimlerini göster",
-            "WhatsApp ve SMS mesajları ekranın üstünde kısa süre görünür",
-            style.showMessages,
-        ) { on -> Settings.update { it.copy(showMessages = on) } }
-        Divider()
-        val apps = remember { app.pano.launcher.messages.MessageSources.installedApps(context) }
-        InfoRow("Mesaj kaynağı", app.pano.launcher.messages.MessageSources.statusText(access, apps))
-    }
-}
-
-/** Stil seçenekleri yalnızca geliştirici modunda açılır; kapalıyken nasıl açılacağı anlatılır. */
-@Composable
-private fun AppearanceSection(openDeveloper: () -> Unit) {
-    val style = LocalStyle.current
-    val colors = LocalPano.current
-    if (!style.developerMode) {
-        PanoCard(Modifier.fillMaxWidth(), padding = 32.dp) {
-            Text("Stil seçenekleri kapalı", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Arayüzü (Klasik / CarPlay), temayı, dock ikonlarını, vurgu rengini, yazı tipini ve harita görünümünü değiştirmek için geliştirici modunu aç. " +
-                    "Bir şey ters giderse buradan tek dokunuşla varsayılan stile dönebilirsin.",
-                color = colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Box(Modifier.padding(top = 18.dp)) {
-                SmallButton("Geliştirici bölümüne git", enabled = true, color = linkColor(), onClick = openDeveloper)
-            }
-        }
-        return
-    }
-    Group("Düzen") {
-        OptionRow("Arayüz") {
-            Segmented(LayoutStyle.entries.map { it.label }, style.layout.ordinal, { i ->
-                Settings.update { it.copy(layout = LayoutStyle.entries[i]) }
-            }, Modifier.width(440.dp))
-        }
-        Divider()
-        OptionRow("Dock ikonları") {
-            Segmented(DockStyle.entries.map { it.label }, style.dock.ordinal, { i ->
-                Settings.update { it.copy(dock = DockStyle.entries[i]) }
-            }, Modifier.width(440.dp))
-        }
-    }
-    Group("Tema ve renk") {
-        OptionRow("Görsel tema") {
-            Segmented(VisualTheme.entries.map { it.label }, style.look.ordinal, { i ->
-                Settings.update { it.copy(look = VisualTheme.entries[i]) }
-            }, Modifier.width(680.dp))
-        }
-        Divider()
-        OptionRow("Tema") {
-            Segmented(ThemeMode.entries.map { it.label }, style.theme.ordinal, { i ->
-                Settings.update { it.copy(theme = ThemeMode.entries[i]) }
-            }, Modifier.width(440.dp))
-        }
-        Divider()
-        OptionRow("Vurgu rengi") { AccentPicker(style.accent) }
-        Divider()
-        OptionRow("Yazı tipi") {
-            Segmented(FontChoice.entries.map { it.label }, style.font.ordinal, { i ->
-                Settings.update { it.copy(font = FontChoice.entries[i]) }
-            }, Modifier.width(440.dp))
-        }
-    }
-    Group("Harita") {
-        OptionRow("Gündüz haritası") {
-            Segmented(MapStyle.entries.map { it.label }, style.map.ordinal, { i ->
-                Settings.update { it.copy(map = MapStyle.entries[i]) }
-            }, Modifier.width(440.dp))
-        }
-        Divider()
-        OptionRow("Gece haritası") {
-            Segmented(MapNightStyle.entries.map { it.label }, style.mapNight.ordinal, { i ->
-                Settings.update { it.copy(mapNight = MapNightStyle.entries[i]) }
+    val nightOnly = style.look.nightOnly
+    Group("Okunabilirlik") {
+        OptionRow("Yazı boyutu") {
+            Segmented(MapTextSize.entries.map { it.label }, style.mapText.ordinal, { i ->
+                Settings.update { it.copy(mapText = MapTextSize.entries[i]) }
             }, Modifier.width(440.dp))
         }
         Divider()
@@ -296,58 +211,115 @@ private fun AppearanceSection(openDeveloper: () -> Unit) {
             }, Modifier.width(440.dp))
         }
         Divider()
-        OptionRow("Yazı boyutu") {
-            Segmented(MapTextSize.entries.map { it.label }, style.mapText.ordinal, { i ->
-                Settings.update { it.copy(mapText = MapTextSize.entries[i]) }
-            }, Modifier.width(440.dp))
-        }
-        Divider()
         OptionRow("Rota rengi") {
-            Segmented(RouteColor.entries.map { it.label }, style.routeColor.ordinal, { i ->
+            // Gece temalarında ilk seçenek temanın kendi rota rengini çizer (bkz. drawRoute).
+            Segmented(RouteColor.entries.map { if (nightOnly && it == RouteColor.Blue) "Tema" else it.label }, style.routeColor.ordinal, { i ->
                 Settings.update { it.copy(routeColor = RouteColor.entries[i]) }
             }, Modifier.width(440.dp))
         }
     }
-    Box(
-        Modifier.fillMaxWidth().height(64.dp)
-            .surface(corner(Corner.Control, 22.dp), colors.card, colors.isDark, colors.hairline)
-            .clickable(role = Role.Button) { Settings.resetStyles() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("Varsayılan stile dön", color = Accent.Red, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Group("Harita stili") {
+        if (nightOnly) {
+            InfoRow("${style.look.label} haritası", "Bu temanın kendi gece haritası var; stil seçilmez.")
+        } else {
+            OptionRow("Gündüz") {
+                Segmented(MapStyle.entries.map { it.label }, style.map.ordinal, { i ->
+                    Settings.update { it.copy(map = MapStyle.entries[i]) }
+                }, Modifier.width(440.dp))
+            }
+            Divider()
+            OptionRow("Gece") {
+                Segmented(MapNightStyle.entries.map { it.label }, style.mapNight.ordinal, { i ->
+                    Settings.update { it.copy(mapNight = MapNightStyle.entries[i]) }
+                }, Modifier.width(440.dp))
+            }
+        }
     }
 }
 
 @Composable
-private fun DrivingSection() {
+private fun SystemSection() {
+    val style = LocalStyle.current
+    val context = LocalContext.current
+    // Hızlı ayarlar kartının ekran bölümü (parlaklık, ekranı kapat, bağlantılar).
+    QuickSettingsScreen(scroll = false, part = QuickPart.Screen, onClose = {})
+    Group("Sistem") {
+        val everywhere = app.pano.launcher.system.SystemBars.canApplyGlobal(context)
+        SwitchRowSetting(
+            "Sistem çubuklarını gizle",
+            if (everywhere) "Her yerde gizli; görmek için ekran kenarından kaydır" else "Yalnızca Pano'da gizler",
+            style.hideSystemBar,
+            detail = if (everywhere) null
+            else "Diğer uygulamalarda da gizlemek için bilgisayardan bir kez:\nadb shell pm grant app.pano.launcher android.permission.WRITE_SECURE_SETTINGS",
+        ) { on -> Settings.update { it.copy(hideSystemBar = on) } }
+        Divider()
+        LinkRow("Android ayarları", "Wi-Fi, Bluetooth, ses, ekran") { Launch.settings(context) }
+        Divider()
+        LinkRow("Varsayılan ana ekran", "Pano'yu ana ekran olarak seç") {
+            Launch.intent(context, Intent(AndroidSettings.ACTION_HOME_SETTINGS))
+        }
+    }
+}
+
+@Composable
+private fun CarSection() {
     val style = LocalStyle.current
     Group("Sürüş güvenliği") {
         SwitchRowSetting(
             "Sürüşte kısıtla",
-            "Araç hareket ederken kartları gizler, Uygulamalar/Ayarlar ve videoyu kilitler",
+            // Klasik yerleşimde kilit ekranı yok; yalnızca asistanın yaptıkları kısıtlanır.
+            if (style.look == VisualTheme.Classic) "Klasik temada ekranı kilitlemez"
+            else "Araç hareket ederken Uygulamalar, Ayarlar ve videoyu kilitler",
             style.drivingLock,
         ) { on -> Settings.update { it.copy(drivingLock = on) } }
     }
     Group("Araç komutları") {
         SwitchRowSetting(
             "Araca komut gönder (deneysel)",
-            "Sürüş modu ve rejen seviyesini değiştirir; yalnızca park halinde. Araçta henüz denenmedi",
+            "Yalnızca park halinde çalışır",
             style.vehicleCommands,
+            detail = "Sürüş modunu, rejen seviyesini, koltuk ve direksiyon ısıtmasını değiştirmeye izin verir. Araçta henüz denenmedi.",
         ) { on -> Settings.update { it.copy(vehicleCommands = on) } }
         if (style.vehicleCommands) DriveCommandRows()
     }
+    Group("Sürücü göstergesi") { ClusterGuidanceSetting() }
+    // Kapı kilidi, koltuk ve direksiyon ısıtma: yalnızca araçtan okunabiliyorsa çizilir.
+    QuickSettingsScreen(scroll = false, part = QuickPart.Vehicle, onClose = {})
 }
 
 @Composable
-private fun DeveloperSection() {
+private fun MessagesSection() {
     val style = LocalStyle.current
-    Group("Geliştirici") {
+    val context = LocalContext.current
+    val access = MediaHub.hasAccess(context)
+    Group("Bildirimler") {
+        // Erişim açıkken ayar ekranına gitmeye gerek yok; BYD o ekranı açmıyor ("IVI sistemi bu işlemi desteklemiyor").
+        if (access) InfoRow("Bildirim erişimi", "Açık · çalan şarkı gösteriliyor")
+        else {
+            LinkRow("Bildirim erişimi", "Kapalı · çalan şarkı ve mesajlar görünmez") { Launch.notificationAccess(context) }
+            Detail(
+                "Ayar ekranı açılmazsa bilgisayardan bir kez:\n" +
+                    "adb shell cmd notification allow_listener app.pano.launcher/app.pano.launcher.media.MediaListenerService",
+            )
+        }
+        Divider()
         SwitchRowSetting(
-            "Geliştirici modu",
-            "Görünümü değiştirmek için stil seçeneklerini açar (Görünüm bölümü)",
-            style.developerMode,
-        ) { on -> Settings.update { it.copy(developerMode = on) } }
+            "Mesaj bildirimlerini göster",
+            "WhatsApp ve SMS ekranın üstünde kısa süre görünür",
+            style.showMessages,
+        ) { on -> Settings.update { it.copy(showMessages = on) } }
+        Divider()
+        val apps = remember { app.pano.launcher.messages.MessageSources.installedApps(context) }
+        InfoRow("Mesaj kaynağı", app.pano.launcher.messages.MessageSources.statusText(access, apps))
     }
+    Group("Pano Asistan") {
+        AssistantKeySettings()
+        Divider()
+        VoiceKeySetting()
+        Divider()
+        ContactHintSetting()
+    }
+    Group("Konuşma günlüğü") { AssistantLogSettings() }
 }
 
 @Composable
@@ -386,6 +358,8 @@ private fun AssistantKeySettings() {
             else "Anahtar yok. aistudio.google.com → Get API key ile al, kopyala ve Yapıştır'a bas.",
             color = colors.secondary, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp),
         )
+        val lastError by PanoAssistant.lastError.collectAsState()
+        lastError?.let { Text("Son hata: $it", color = Accent.Red, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp)) }
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -417,7 +391,7 @@ private fun AssistantKeySettings() {
                     else -> {
                         AssistantKey.set(context, key)
                         focus.clearFocus()
-                        val warn = if (!key.startsWith("AIza")) " Bu bir Gemini anahtarına benzemiyor, kontrol et." else ""
+                        val warn = if (!app.pano.launcher.assistant.LiveProtocol.looksLikeKey(key)) " Bu bir Gemini anahtarına benzemiyor, kontrol et." else ""
                         android.widget.Toast.makeText(context, "Anahtar kaydedildi (••••${key.takeLast(4)}).$warn", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
@@ -429,12 +403,24 @@ private fun AssistantKeySettings() {
             }
             if (hasKey) SmallButton("Sil", enabled = true, color = Accent.Red) { AssistantKey.clear(context) }
         }
-        Text(
-            "Ses yalnızca düğmeye basınca açılır ve Google'a (Gemini Live) gider. Konuşma günlüğü açık değilse kayıt tutulmaz. " +
-                "Kullanım Google hesabına ücretlendirilir. Anahtar bu cihazda şifreli saklanır.",
-            color = colors.secondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 12.dp),
-        )
     }
+    Detail(
+        "Ses yalnızca düğmeye basınca açılır ve Google'a (Gemini Live) gider. Konuşma günlüğü açık değilse kayıt tutulmaz. " +
+            "Kullanım Google hesabına ücretlendirilir. Anahtar bu cihazda şifreli saklanır.",
+    )
+}
+
+/** Rehberdeki adlar asistana tanıtılsın mı ([app.pano.launcher.assistant.ContactHints]). */
+@Composable
+private fun ContactHintSetting() {
+    val context = LocalContext.current
+    app.pano.launcher.assistant.ContactHints.init(context)
+    val on by app.pano.launcher.assistant.ContactHints.enabled
+    SwitchRowSetting(
+        "Rehberdeki adları tanısın",
+        "Kişi adları, numaralar olmadan, konuşma başında Google'a gider",
+        on,
+    ) { app.pano.launcher.assistant.ContactHints.setEnabled(context, it) }
 }
 
 /**
@@ -562,6 +548,32 @@ private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
+/** Navigasyon yönünü göstergeye gönderme; köprü yoksa anahtar yerine nedeni yazar. */
+@Composable
+private fun ClusterGuidanceSetting() {
+    val style = LocalStyle.current
+    val context = LocalContext.current
+    if (!remember { ClusterNav.isAvailable(context) }) {
+        InfoRow("Yönü göstergede göster (deneysel)", "Bu cihazda göstergeye aktaran BYD uygulaması yok")
+        return
+    }
+    val driving by app.pano.launcher.vehicle.VehicleHub.isDriving.collectAsState()
+    val v by app.pano.launcher.vehicle.VehicleHub.state.collectAsState()
+    val testing by ClusterNav.testing.collectAsState()
+    val parked = remember(driving, v.gear) { ClusterNav.isParked() }
+    SwitchRowSetting(
+        "Yönü göstergede göster (deneysel)",
+        if (parked || style.clusterGuidance) "Dönüş oku, mesafe ve sokak adı" else "Yalnızca park halinde açılır",
+        style.clusterGuidance,
+        detail = "Pano'nun rotasını, yoksa navigasyon uygulamasının bildirimini kullanır. Bu araçta henüz denenmedi: önce park halinde " +
+            "\"Göstergede dene\"ye bas. Beklenmedik bir şey görürsen bu ayarı kapat.",
+    ) { on -> if (!on || ClusterNav.isParked()) Settings.update { it.copy(clusterGuidance = on) } }
+    if (style.clusterGuidance && parked) {
+        Divider()
+        LinkRow("Göstergede dene", if (testing) "Gösteriliyor: sağa dön, 300 m, Deneme" else "10 saniye örnek bir ok gösterir") { ClusterNav.test() }
+    }
+}
+
 /** Dokunulmayan bilgi satırı (durum açıklaması). */
 @Composable
 private fun InfoRow(title: String, subtitle: String) {
@@ -573,7 +585,7 @@ private fun InfoRow(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SwitchRowSetting(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRowSetting(title: String, subtitle: String, checked: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) {
     val colors = LocalPano.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
@@ -585,6 +597,34 @@ private fun SwitchRowSetting(title: String, subtitle: String, checked: Boolean, 
         }
         PanoSwitch(checked, title, onChange)
     }
+    if (detail != null) Detail(detail)
+}
+
+/** Kapalı duran uzun açıklama ya da bilgisayarda yazılacak komut; "Ayrıntı"ya dokununca açılır. */
+@Composable
+private fun Detail(text: String) = Expandable("Ayrıntı") {
+    Text(
+        text, color = LocalPano.current.secondary, fontSize = 15.sp, lineHeight = 21.sp,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 18.dp),
+    )
+}
+
+/** Dokununca açılan alt bölüm. */
+@Composable
+private fun Expandable(title: String, content: @Composable () -> Unit) {
+    val colors = LocalPano.current
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).clickable(role = Role.Button) { open = !open }.padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = linkColor(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Icon(
+            if (open) PanoIcons.ChevronUp else PanoIcons.ChevronDown, contentDescription = if (open) "Kapat" else "Aç",
+            tint = linkColor(), modifier = Modifier.padding(start = 8.dp).size(18.dp),
+        )
+    }
+    if (open) content()
 }
 
 /**
@@ -632,32 +672,6 @@ private fun OptionRow(title: String, control: @Composable () -> Unit) {
             modifier = Modifier.widthIn(min = 130.dp).padding(end = 16.dp),
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { control() }
-    }
-}
-
-/** Vurgu rengi için yuvarlak renk örnekleri. Seçili olanın etrafında halka var. */
-@Composable
-private fun AccentPicker(selected: AccentChoice) {
-    val colors = LocalPano.current
-    // Dar alanda (CarPlay sağ ekranı) aralık daralır, örnekler sığar.
-    BoxWithConstraints(contentAlignment = Alignment.CenterEnd) {
-    val n = AccentChoice.entries.size
-    val gap = ((maxWidth - 48.dp * n) / (n - 1)).coerceIn(4.dp, 14.dp)
-    Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-        AccentChoice.entries.forEach { choice ->
-            val isSel = choice == selected
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .border(2.5.dp, if (isSel) colors.text else Color.Transparent, CircleShape)
-                    .padding(5.dp)
-                    .clip(CircleShape)
-                    .background(choice.color ?: colors.text)
-                    .clickable(role = Role.RadioButton) { Settings.update { it.copy(accent = choice) } }
-                    .semantics { contentDescription = "Vurgu rengi: ${choice.label}" },
-            )
-        }
-    }
     }
 }
 
@@ -721,9 +735,12 @@ private fun UpdateSettings() {
             }
         }
 
+    }
+    Divider()
+    Expandable("Gelişmiş") { Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 18.dp)) {
         Text(
             if (hasToken) "GitHub erişim anahtarı kayıtlı ($hint)" else "GitHub erişim anahtarı (isteğe bağlı)",
-            color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp),
+            color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Medium,
         )
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -761,5 +778,5 @@ private fun UpdateSettings() {
                 "Contents: Read-only. Anahtar bu cihazda şifreli saklanır.",
             color = colors.secondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 12.dp),
         )
-    }
+    } }
 }

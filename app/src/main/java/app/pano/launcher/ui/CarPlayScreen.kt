@@ -152,7 +152,7 @@ import java.util.Date
 import java.util.Locale
 
 /*
- * CarPlay / iOS havasında ikinci arayüz (Ayarlar > Geliştirici > Stil > Arayüz).
+ * CarPlay / iOS havasında ikinci düzen ("CarPlay" teması).
  * Renkli, yumuşak bir duvar kağıdı üzerinde yarı saydam "cam" paneller; solda CarPlay'deki gibi
  * dikey uygulama çubuğu, altta klima şeridi. Klasik Pano düzenine dokunmaz.
  */
@@ -1861,11 +1861,17 @@ private fun duration(ms: Long): String {
 /**
  * Sağ ekrandaki büyük müzik ekranı: solda kapak, sağda başlık / sanatçı / kaynak uygulama,
  * ilerleme çubuğu (uygulama destekliyorsa sürüklenebilir) ve büyük kontroller.
- * Kapağa dokununca kaynak uygulama tam ekran açılır.
+ * Kapağa dokununca kaynak uygulama tam ekran açılır. Düzen her temada aynı; köşe, renk ve geçişler
+ * temadan ([controlSkin]).
  */
 @Composable
 internal fun NowPlayingScreen(modifier: Modifier) {
     val c = glass()
+    val skin = controlSkin()
+    val pano = LocalPano.current
+    // Kendi rengi olan temada yazı da onun tonunda; camlı düzenlerde camın yazı rengi.
+    val textColor = if (pano.accent != null) pano.text else c.text
+    val softColor = if (pano.accent != null) pano.secondary else c.secondary
     val context = LocalContext.current
     val playing by MediaHub.state.collectAsState()
     val now by rememberClock()
@@ -1882,8 +1888,8 @@ internal fun NowPlayingScreen(modifier: Modifier) {
             val artSrc = rememberLaunchSource()
             // Kapak sağa/sola kaydırılınca önceki/sonraki parça (ilerleme çubuğu kendi sürüklemesini korur).
             Box(
-                Modifier.trackSwipe(p != null).pressScale(0.97f).size(art).launchSource(artSrc).shadow(24.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFFF6482), Color(0xFFBF5AF2))))
+                Modifier.trackSwipe(p != null).pressScale(0.97f).size(art).launchSource(artSrc).shadow(24.dp, skin.art).clip(skin.art)
+                    .background(skin.artEmpty).then(skin.artEdge?.let { Modifier.border(it, skin.art) } ?: Modifier)
                     .clickable(role = Role.Button, onClickLabel = "Müzik uygulamasını aç") { Launch.music(context, p?.packageName, artSrc.anchor()) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1898,17 +1904,23 @@ internal fun NowPlayingScreen(modifier: Modifier) {
             Column(Modifier.weight(1f).padding(start = 40.dp)) {
                 Text(
                     (if (p?.radio != null) "RADYO" else appName ?: if (p?.isPlaying == true) "ŞİMDİ ÇALIYOR" else "MÜZİK").uppercase(tr),
-                    color = c.secondary, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, maxLines = 1,
+                    color = pano.accent ?: c.secondary, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, maxLines = 1,
                 )
+                val title = p?.displayTitle ?: "Müzik çalmıyor"
+                val subtitle = p?.displaySubtitle?.ifBlank { null } ?: if (p == null) "Kapağa dokunup müzik uygulamasını aç" else ""
+                AnimatedContent(
+                    title to subtitle, transitionSpec = { skin.textIn.togetherWith(skin.textOut) }, label = "parça",
+                ) { (shownTitle, shownSubtitle) -> Column(Modifier.fillMaxWidth()) {
                 Text(
-                    p?.displayTitle ?: "Müzik çalmıyor", color = c.text, fontSize = 38.sp, fontWeight = FontWeight.Bold, lineHeight = 44.sp,
+                    shownTitle, color = textColor, fontSize = 38.sp, fontWeight = FontWeight.Bold, lineHeight = 44.sp,
                     letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
                 )
                 Text(
-                    p?.displaySubtitle?.ifBlank { null } ?: if (p == null) "Kapağa dokunup müzik uygulamasını aç" else "",
-                    color = c.secondary, fontSize = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    shownSubtitle,
+                    color = softColor, fontSize = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 6.dp),
                 )
+                } }
 
                 if (p?.radio != null) {
                     // Radyo canlı yayın: ilerleme ve süre yok.
@@ -1949,15 +1961,15 @@ internal fun NowPlayingScreen(modifier: Modifier) {
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         val h by animateDpAsState(if (dragFraction != null) 12.dp else 7.dp, tween(MotionMs / 2), label = "ilerleme-kalınlık")
-                        Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(6.dp)).background(c.chip)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).clip(RoundedCornerShape(6.dp)).background(c.text))
+                        Box(Modifier.fillMaxWidth().height(h).clip(skin.track).background(c.chip)) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).clip(skin.track).background(skin.trackFill))
                         }
                     }
                     Row(Modifier.fillMaxWidth()) {
                         val shownPos = dragFraction?.let { (it * p.durationMs).toLong() } ?: position
-                        Text(duration(shownPos), color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text(duration(shownPos), color = softColor, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         if (p.durationMs > 0) {
-                            Text("-" + duration(p.durationMs - shownPos), color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("-" + duration(p.durationMs - shownPos), color = softColor, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -1968,15 +1980,18 @@ internal fun NowPlayingScreen(modifier: Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val enabled = p != null
-                    val tint = if (enabled) c.text else c.tertiary
+                    val tint = if (enabled) textColor else c.tertiary
                     val unit = if (p?.radio != null) " istasyon" else ""
                     RoundIconButton(PanoIcons.Previous, "Önceki$unit", { MediaHub.previous() }, Color.Transparent, tint, size = 88.dp, iconSize = 40.dp)
-                    RoundIconButton(
-                        if (p?.isPlaying == true) PanoIcons.Pause else PanoIcons.Play,
-                        if (p?.isPlaying == true) "Duraklat" else "Oynat",
-                        { if (enabled) MediaHub.playPause() else Launch.music(context, null) },
-                        c.chip, c.text, size = 108.dp, iconSize = 46.dp,
-                    )
+                    val playLabel = if (p?.isPlaying == true) "Duraklat" else "Oynat"
+                    Box(
+                        Modifier.size(108.dp).clip(skin.play).background(skin.playFill).then(skin.playEdge?.let { Modifier.border(it, skin.play) } ?: Modifier)
+                            .clickable(role = Role.Button) { if (enabled) MediaHub.playPause() else Launch.music(context, null) }
+                            .semantics { contentDescription = playLabel },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(if (p?.isPlaying == true) PanoIcons.Pause else PanoIcons.Play, contentDescription = null, tint = skin.playInk, modifier = Modifier.size(46.dp))
+                    }
                     RoundIconButton(PanoIcons.Next, "Sonraki$unit", { MediaHub.next() }, Color.Transparent, tint, size = 88.dp, iconSize = 40.dp)
                 }
 
@@ -2031,6 +2046,7 @@ private object DockEditing {
 @Composable
 private fun SourceButtons(modifier: Modifier) {
     val c = glass()
+    val skin = controlSkin()
     val context = LocalContext.current
     val version by MediaHub.sourcesVersion.collectAsState()
     val playing by MediaHub.state.collectAsState()
@@ -2042,12 +2058,13 @@ private fun SourceButtons(modifier: Modifier) {
             sources.forEach { s ->
                 val on = s.current
                 Row(
-                    Modifier.height(64.dp).clip(RoundedCornerShape(32.dp)).background(if (on) activeColor() else c.chip)
+                    Modifier.height(64.dp).clip(skin.source).background(if (on) skin.onFill else skin.keyFill)
+                        .then((if (on) skin.onEdge else skin.keyEdge)?.let { Modifier.border(it, skin.source) } ?: Modifier)
                         .clickable(role = Role.Button, onClickLabel = "${s.label} çal") { MediaHub.switchTo(context, s) }
                         .padding(horizontal = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val fg = if (on) onActiveColor() else c.text
+                    val fg = if (on) skin.onInk else c.text
                     Icon(if (s.radio) PanoIcons.Radio else PanoIcons.Music, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
                     Text(s.label, color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
                 }

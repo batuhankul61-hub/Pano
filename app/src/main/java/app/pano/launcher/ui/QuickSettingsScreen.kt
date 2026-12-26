@@ -112,11 +112,15 @@ private const val QuickPollMs = 1_000L
 /** Dokunuştan sonra aracın yeni değeri bildirmesi için beklenen süre (bu sürede okunan eski değer yok sayılır). */
 private const val QuickSettleMs = 2_500L
 
+/** Hızlı ayarların hangi bölümü çizilsin (Ayarlar'da ekran ve araç ayrı bölümlerde durur). */
+enum class QuickPart { All, Screen, Vehicle }
+
 @Composable
 fun QuickSettingsScreen(
     modifier: Modifier = Modifier,
-    /** false: kendisi kaydırmaz, içeriği kadar uzar (Ayarlar › Genel gibi kaydırılan bir sayfanın içinde). */
+    /** false: kendisi kaydırmaz, içeriği kadar uzar (Ayarlar gibi kaydırılan bir sayfanın içinde). */
     scroll: Boolean = true,
+    part: QuickPart = QuickPart.All,
     onClose: () -> Unit,
 ) {
     val c = LocalPano.current
@@ -149,23 +153,25 @@ fun QuickSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // ── Ekran ──
-        if (s.canBrightness && s.brightness != null) {
+        val screenPart = part != QuickPart.Vehicle
+        if (screenPart && s.canBrightness && s.brightness != null) {
             BrightnessRow(s.brightness, s.brightnessMin, s.brightnessMax) { value ->
                 touchedAt = System.currentTimeMillis()
                 snap = s.copy(brightness = value)
                 QuickControls.setBrightness(context, value)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Ayarlar'ın içindeki daha dar alanda "Ekranı kapat" kesilmesin diye tema kartı biraz daralır.
-            QuickCard(Modifier.weight(if (scroll) 2f else 1.3f)) {
-                CardLabel(PanoIcons.Moon, "Tema", modifier = Modifier.padding(bottom = 12.dp))
+        // Yalnızca gece hâli olan temada seçim bir şey değiştirmez; Ayarlar'da ise Görünüm bölümünde durur.
+        val dayNight = part == QuickPart.All && !LocalStyle.current.look.nightOnly
+        if (dayNight || (screenPart && s.canScreenOff)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (dayNight) QuickCard(Modifier.weight(2f)) {
+                CardLabel(PanoIcons.Moon, "Gündüz / Gece", modifier = Modifier.padding(bottom = 12.dp))
                 val theme = LocalStyle.current.theme
                 QuickSegmented(ThemeMode.entries.map { it.label }, theme.ordinal, enabled = true) { i ->
                     Settings.update { it.copy(theme = ThemeMode.entries[i]) }
                 }
             }
-            if (s.canScreenOff) {
+            if (screenPart && s.canScreenOff) {
                 QuickTile(
                     PanoIcons.Power, "Ekranı kapat", "Dokununca açılır", Modifier.weight(1f),
                 ) {
@@ -176,7 +182,7 @@ fun QuickSettingsScreen(
         }
 
         // ── Bağlantı ──
-        if (s.bluetooth != null || s.wifi != null) {
+        if (screenPart && (s.bluetooth != null || s.wifi != null)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 s.bluetooth?.let { bt ->
                     QuickTile(
@@ -213,12 +219,12 @@ fun QuickSettingsScreen(
         // ── Araç (yalnızca okunabilen sinyaller) ──
         val locked = vehicle.locked.takeUnless { vehicle.isPreview }
         val comfort = s.comfort
-        if (locked != null || !comfort.isEmpty) {
+        if (part != QuickPart.Screen && (locked != null || !comfort.isEmpty)) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
                 Text("Araç", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (!comfort.isEmpty && !canCommand) {
                     Text(
-                        if (driving) "Sürüşte yalnızca durum gösterilir" else "Değiştirmek için: Ayarlar › Araca komut gönder",
+                        if (driving) "Sürüşte yalnızca durum gösterilir" else "Değiştirmek için: Ayarlar › Araç",
                         color = c.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium,
                     )
                 }

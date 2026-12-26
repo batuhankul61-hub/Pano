@@ -14,8 +14,10 @@ object LiveProtocol {
     const val ENDPOINT =
         "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
-    /** Google'ın önerdiği Live modeli: doğal ses çıkışı, function calling, dil kendiliğinden seçilir. */
-    const val MODEL = "models/gemini-3.8-live"
+    /** Google'ın önerdiği Live modeli; özel ad ipucunu (customVocabulary) bu destekliyor. Aynı liste fiyatı. */
+    const val MODEL = "models/gemini-live-1"
+    /** [MODEL] bu anahtarda açılmazsa: önceki model, özel ad ipucu olmadan. */
+    const val FALLBACK_MODEL = "models/gemini-3.8-live"
     const val VOICE = "Kore"
 
     const val INPUT_RATE = 16_000
@@ -24,9 +26,18 @@ object LiveProtocol {
     /** Anahtar URL'de gider; bu adres asla loglanmamalı. */
     fun url(apiKey: String) = "$ENDPOINT?key=${java.net.URLEncoder.encode(apiKey, "UTF-8")}"
 
-    fun setup(systemPrompt: String, tools: JSONArray, resumeHandle: String?): String {
+    fun setup(
+        systemPrompt: String, tools: JSONArray, resumeHandle: String?,
+        model: String = MODEL, vocabulary: List<String> = emptyList(),
+    ): String {
+        // Dil ve ad ipucu yalnızca yeni modele gider; yedek model denenmiş ayarıyla kalır.
+        val hearing = JSONObject()
+        if (model == MODEL) {
+            hearing.put("languageCodes", JSONArray().put("tr-TR"))
+            if (vocabulary.isNotEmpty()) hearing.put("customVocabulary", JSONArray(vocabulary))
+        }
         val setup = JSONObject()
-            .put("model", MODEL)
+            .put("model", model)
             .put(
                 "generationConfig",
                 JSONObject()
@@ -38,7 +49,7 @@ object LiveProtocol {
             )
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
-            .put("inputAudioTranscription", JSONObject())
+            .put("inputAudioTranscription", hearing)
             .put("outputAudioTranscription", JSONObject())
             .put("sessionResumption", if (resumeHandle != null) JSONObject().put("handle", resumeHandle) else JSONObject())
             .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
@@ -71,6 +82,52 @@ object LiveProtocol {
         }
         return JSONObject().put("toolResponse", JSONObject().put("functionResponses", arr)).toString()
     }
+
+    /** Google oturumu olağan biçimde bitirdi: hata gibi gösterilmez. */
+    const val SESSION_OVER = "Oturum bitti."
+
+    /**
+     * Google'ın bağlantıyı kapatma nedeni, kullanıcının anlayacağı biçimde. 1008 tek başına bir şey
+     * söylemez: geçersiz anahtar, kapatılmış proje, desteklenmeyen model ve sessizlik hep bu kodla gelir
+     * ("AIza…" anahtarında geçersizlik 1007, "AQ.…" anahtarında 1008). Bu yüzden Google'ın kendi metni
+     * de eklenir; içinde anahtar geçerse gizlenir.
+     */
+    fun closeMessage(code: Int, reason: String): String {
+        if (code == 1000) return SESSION_OVER
+        val r = reason.lowercase(java.util.Locale.ROOT)
+        val text = when {
+            "leaked" in r -> "Google bu API anahtarını sızmış saydığı için kapatmış. Yeni bir anahtar al."
+            "location" in r && "not supported" in r -> "Google bu konumdan kullanıma izin vermiyor."
+            "quota" in r || "exhausted" in r || "rate limit" in r -> "Kota doldu. Biraz sonra yeniden dene."
+            "billing" in r || "credit" in r -> "Google hesabındaki faturalandırma eksik ya da bakiye bitmiş."
+            // Anahtar Gemini API dışında bir işe kısıtlı ("Requests to this API … are blocked").
+            "blocked" in r -> "Bu anahtar Gemini API'ye kapalı. AI Studio'dan yeni anahtar al."
+            "project" in r && "denied" in r -> "Google, anahtarın bağlı olduğu projeye erişimi kapatmış."
+            "permission" in r || "denied" in r || "forbidden" in r -> "Bu API anahtarının Gemini'ye izni yok."
+            "api key" in r || "credential" in r || "unauth" in r || "oauth" in r ->
+                "Google API anahtarını kabul etmedi. Yeni aldıysan bir dakika bekleyip dene, olmazsa yeniden yapıştır."
+            "inactivity" in r -> "Uzun süre ses gitmediği için Google bağlantıyı kapattı."
+            "model" in r || "not found" in r || "not implemented" in r -> "Google bu anahtarla sesli modeli açmadı."
+            else -> "Google bağlantıyı kapattı."
+        }
+        val detail = reason.replace(KEY_LIKE, "•••").replace(Regex("\\s+"), " ").trim().take(160)
+        return if (detail.isEmpty()) "$text (kod $code, neden bildirilmedi)" else "$text\nGoogle: $detail ($code)"
+    }
+
+    /**
+     * Oturum kurulmadan kapanınca yedek modelle denemeye değer mi: anahtar ya da kota sorununda
+     * model değiştirmek işe yaramaz.
+     */
+    fun worthFallback(code: Int, reason: String): Boolean {
+        val r = reason.lowercase(java.util.Locale.ROOT)
+        val account = listOf("api key", "credential", "unauth", "oauth", "leaked", "blocked", "quota", "exhausted", "billing", "credit", "project", "location")
+        return code != 1000 && account.none { it in r }
+    }
+
+    private val KEY_LIKE = Regex("""(AIza|AQ\.)[\w.\-]+""")
+
+    /** Yapıştırılan metin Gemini anahtarına benziyor mu: eski "AIza…" ya da yeni (Mayıs 2026) "AQ.…" biçimi. */
+    fun looksLikeKey(key: String) = key.startsWith("AIza") || key.startsWith("AQ.")
 
     /** Sunucudan gelen tek mesajı olaylara çevirir (bir mesajda birkaç olay olabilir). */
     fun parse(text: String): List<LiveEvent> {

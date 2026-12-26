@@ -348,10 +348,16 @@ internal fun LiveMap(
     var locationMap by remember { mutableStateOf(if (holder.locationOn) holder.map else null) }
 
     val settings = LocalStyle.current
-    val styleUrl = if (dark) settings.mapNight.url else settings.map.dayUrl
+    // Kendi gece haritası olan temalarda (`nightOnly`) harita stili seçimi geçerli değil.
+    val ownMap = settings.look.nightOnly
+    val styleUrl = when {
+        ownMap -> MapNightStyle.Dark.url
+        dark -> settings.mapNight.url
+        else -> settings.map.dayUrl
+    }
     // Temanın harita zemini yalnızca sade stillerde; Renkli/Parlak/Lacivert seçildiyse kendi rengi kalır.
     val pano = LocalPano.current
-    val plain = if (dark) settings.mapNight == MapNightStyle.Dark else settings.map == MapStyle.Clean
+    val plain = ownMap || if (dark) settings.mapNight == MapNightStyle.Dark else settings.map == MapStyle.Clean
     val land = pano.map?.takeIf { plain }
     val water = land?.let { lerp(it, pano.accent ?: it, 0.22f) }
     // Gece Ufku paleti dikeyde de aynı gece şehri renklerini kullanır; ufka uzanan kamera yalnız yatayda.
@@ -360,6 +366,8 @@ internal fun LiveMap(
         pano.horizon -> HorizonCity
         pano.panorama -> PanoramaCity
         pano.hyper -> HyperCity
+        pano.alloy -> AlloyCity
+        pano.titan -> TitanCity
         else -> null
     }
     val look = MapLook(
@@ -589,6 +597,22 @@ private val HyperCity = CityPalette(
     waterway = "#14171D", water = "#12151B", park = "#0E1013", label = "#9A9CA8", labelHalo = "#08080B",
     building = "#30323B", buildingOpacity = 0.94f, sideLight = true, route = "#FF2A45", routeGlow = "#B00020",
     arrow = app.pano.launcher.R.drawable.ic_hyper_arrow,
+)
+
+/** Kızıl Alaşım: sıcak grafit bloklar, altın rota. Kızıl yalnızca levhalarda; harita çamurlaşmasın. */
+private val AlloyCity = CityPalette(
+    casing = "#0F0D0E", motorway = "#7A6A50", major = "#544C44", minor = "#332F2E", path = "#1D1A1A", rail = "#211E1E",
+    waterway = "#16181B", water = "#131518", park = "#111010", label = "#B3A69C", labelHalo = "#0A0808",
+    building = "#383233", buildingOpacity = 0.94f, sideLight = true, route = "#FFC65C", routeGlow = "#8A5A12",
+    arrow = app.pano.launcher.R.drawable.ic_alloy_arrow,
+)
+
+/** Titan: açık çelik grisi bloklar ve yollar, buz mavisi rota. */
+private val TitanCity = CityPalette(
+    casing = "#141A1E", motorway = "#8C9BA5", major = "#667580", minor = "#3F4A52", path = "#252D32", rail = "#2A3237",
+    waterway = "#1F333E", water = "#1B2E38", park = "#1A2222", label = "#BBC7CF", labelHalo = "#12171B",
+    building = "#4A565E", buildingOpacity = 0.9f, sideLight = true, route = "#A5E1FF", routeGlow = "#2F7EA6",
+    arrow = app.pano.launcher.R.drawable.ic_titan_arrow,
 )
 
 /** Rota dışındaki yol katmanları değil (raylar, iskeleler, düşük yakınlıktaki silik yollar). */

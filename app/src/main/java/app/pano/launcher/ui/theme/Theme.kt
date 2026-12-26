@@ -17,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.pano.launcher.R
-import app.pano.launcher.settings.FontChoice
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.StyleSettings
 import app.pano.launcher.settings.ThemeMode
@@ -48,19 +47,22 @@ data class PanoColors(
     val glass: Color,       // harita üstündeki buzlu cam paneller
     val isDark: Boolean,
     // Aşağıdakiler yalnızca kendi kimliği olan temalarda dolu; null = klasik görünüm aynen kalır.
-    val accent: Color? = null,       // "Tek renk" vurgu seçiliyken etkin öğelerin rengi
+    val accent: Color? = null,       // etkin öğelerin rengi; null = tek renk (siyah/beyaz)
     val onAccent: Color? = null,
     val map: Color? = null,          // harita zemini
     val bar: Color? = null,          // alt çubuk zemini
     val corners: PanoCorners? = null,
     val speedWeight: FontWeight = FontWeight.Light,
-    val contours: Boolean = false,   // araç sütununun arkasındaki izolin motifi
     /** Ufuk düzeni yatayda gökyüzü + ufka uzanan harita olarak çizilir ([app.pano.launcher.ui.HorizonHome]). */
     val horizon: Boolean = false,
     /** Ufuk düzeni siyah üst şerit + yan ray + eğik kesik paneller olarak çizilir ([app.pano.launcher.ui.PanoramaHome]). */
     val panorama: Boolean = false,
     /** Ufuk düzeni ekranı kesen eğik enerji yarığı ve tuş takımı çubukla çizilir ([app.pano.launcher.ui.HyperHome]). */
     val hyper: Boolean = false,
+    /** Ufuk düzeni altta birbirine geçen metal levhalarla çizilir ([app.pano.launcher.ui.AlloyHome]). */
+    val alloy: Boolean = false,
+    /** Ufuk düzeni hız cetveli, çerçeveli harita ve modüllerle çizilir ([app.pano.launcher.ui.TitanHome]). */
+    val titan: Boolean = false,
 )
 
 /** Temanın köşe yarıçapları (tasarım birimi). */
@@ -106,52 +108,6 @@ val DarkPano = PanoColors(
     inverseText = Color(0xFF0B0B0C),
     glass = Color(0xE01C1C1F),
     isDark = true,
-)
-
-private val IzolinCorners = PanoCorners(panel = 18.dp, tile = 12.dp, control = 10.dp, chip = 8.dp)
-
-/**
- * Kıyı İzolini (tasarım: Gemini): topografik haritaların eş yükselti çizgilerinden. Gündüz taş ve
- * keten, gece koyu arduvaz; vurgu gece mavisi (yeşil şarja, kırmızı/turuncu uyarıya ayrılmış).
- */
-val IzolinLight = PanoColors(
-    background = Color(0xFFF4EFE6),
-    card = Color(0xFFEAE3D5),
-    raised = Color(0xFFFFFFFF),
-    hairline = Color(0xFFD4C9B4),
-    text = Color(0xFF141815),
-    secondary = Color(0xFF47524B),
-    tertiary = Color(0xFF6B756E),
-    inverseText = Color(0xFFF4EFE6),
-    glass = Color(0xE6F4EFE6),
-    isDark = false,
-    accent = Color(0xFF1D4F7A),
-    onAccent = Color(0xFFFFFFFF),
-    map = Color(0xFFE6DEC8),
-    bar = Color(0xFFE8E0CE),
-    corners = IzolinCorners,
-    speedWeight = FontWeight.SemiBold,
-    contours = true,
-)
-
-val IzolinDark = PanoColors(
-    background = Color(0xFF0E1311),
-    card = Color(0xFF161D1A),
-    raised = Color(0xFF1F2824),
-    hairline = Color(0xFF2B3732),
-    text = Color(0xFFE6EBE8),
-    secondary = Color(0xFF9BA8A1),
-    tertiary = Color(0xFF6E7D75),
-    inverseText = Color(0xFF0E1311),
-    glass = Color(0xE6161D1A),
-    isDark = true,
-    accent = Color(0xFF6FA8DC),
-    onAccent = Color(0xFF0B1218),
-    map = Color(0xFF121816),
-    bar = Color(0xFF131917),
-    corners = IzolinCorners,
-    speedWeight = FontWeight.SemiBold,
-    contours = true,
 )
 
 /**
@@ -225,6 +181,47 @@ val HyperPano = PanoColors(
     hyper = true,
 )
 
+/** Kızıl Alaşım: kızıl ve grafit metal levhalar, altın pahlar. Yalnızca gece hâli var. */
+val AlloyPano = PanoColors(
+    background = Color(0xFF0A0607),
+    card = Color(0xFF140E0F),
+    raised = Color(0xFF2A2021),
+    hairline = Color(0x4DE8B557),
+    text = Color(0xFFFFF8F0),
+    secondary = Color(0xFFC9B6AE),
+    tertiary = Color(0xFF8C7A75),
+    inverseText = Color(0xFF1A0F06),
+    glass = Color(0xEB1A1112),
+    isDark = true,
+    accent = Color(0xFFE8B557),
+    onAccent = Color(0xFF1E1204),
+    map = Color(0xFF0D0B0C),
+    bar = Color(0xFF0C0708),
+    corners = PanoCorners(panel = 6.dp, tile = 5.dp, control = 5.dp, chip = 3.dp),
+    speedWeight = FontWeight.Bold,
+    alloy = true,
+)
+
+/** Titan: fırçalanmış çelik zemin, ince ölçüm çizgileri, tek vurgu buz mavisi. Yalnızca gece hâli var. */
+val TitanPano = PanoColors(
+    background = Color(0xFF12171B),
+    card = Color(0xFF1A2025),
+    raised = Color(0xFF2B343B),
+    hairline = Color(0xFF3E4951),
+    text = Color(0xFFF1F5F7),
+    secondary = Color(0xFFB0BBC3),
+    tertiary = Color(0xFF77848D),
+    inverseText = Color(0xFF10161A),
+    glass = Color(0xEB1E252A),
+    isDark = true,
+    accent = Color(0xFFA5E1FF),
+    onAccent = Color(0xFF0B1A22),
+    map = Color(0xFF171C20),
+    bar = Color(0xFF151A1E),
+    corners = PanoCorners(panel = 4.dp, tile = 4.dp, control = 4.dp, chip = 3.dp),
+    titan = true,
+)
+
 object Accent {
     val Blue = Color(0xFF0A84FF)
     val Green = Color(0xFF30D158)
@@ -239,45 +236,44 @@ val LocalPano = staticCompositionLocalOf { LightPano }
 @Composable
 fun PanoTheme(style: StyleSettings, content: @Composable () -> Unit) {
     val auto = rememberAutoTheme()
-    val dark = style.look == VisualTheme.Horizon || style.look == VisualTheme.Panorama || style.look == VisualTheme.HyperX || when (style.theme) {
+    val dark = style.look.nightOnly || when (style.theme) {
         ThemeMode.Auto -> auto.dark
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
     val colors = when (style.look) {
-        VisualTheme.Classic -> if (dark) DarkPano else LightPano
-        VisualTheme.Izolin -> if (dark) IzolinDark else IzolinLight
         VisualTheme.Horizon -> HorizonPano
         VisualTheme.Panorama -> PanoramaPano
         VisualTheme.HyperX -> HyperPano
+        VisualTheme.Alloy -> AlloyPano
+        VisualTheme.Titan -> TitanPano
+        VisualTheme.Ufuk, VisualTheme.CarPlay, VisualTheme.Classic -> if (dark) DarkPano else LightPano
     }
-    val font = if (style.font == FontChoice.Inter) Inter else FontFamily.Default
     CompositionLocalProvider(LocalPano provides colors, LocalStyle provides style, LocalAutoTheme provides auto) {
         MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-            CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = font, color = colors.text, fontStyle = if (colors.hyper) FontStyle.Italic else null)) {
+            CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Inter, color = colors.text, fontStyle = if (colors.hyper) FontStyle.Italic else null)) {
                 content()
             }
         }
     }
 }
 
-/** Etkin öğelerin rengi: seçilen vurgu rengi; "tek renk" seçiliyse temanın vurgusu, o da yoksa yazı rengi. */
+/** Etkin öğelerin rengi: temanın vurgusu, yoksa yazı rengi. */
 @Composable
-fun activeColor(): Color = LocalStyle.current.accent.color ?: LocalPano.current.accent ?: LocalPano.current.text
+fun activeColor(): Color = LocalPano.current.run { accent ?: text }
 
 /** Etkin öğenin üstündeki yazı/ikon rengi. */
 @Composable
-fun onActiveColor(): Color = if (LocalStyle.current.accent.color == null) LocalPano.current.run { onAccent ?: inverseText } else Color.White
+fun onActiveColor(): Color = LocalPano.current.run { onAccent ?: inverseText }
 
-/** Bağlantı ve bilgi rengi: vurgu seçilmediyse sistem mavisi. */
+/** Bağlantı ve bilgi rengi: temanın vurgusu, yoksa sistem mavisi. */
 @Composable
-fun linkColor(): Color = LocalStyle.current.accent.color ?: LocalPano.current.accent ?: Accent.Blue
+fun linkColor(): Color = LocalPano.current.accent ?: Accent.Blue
 
 /** [linkColor] zemininin üstündeki yazı/ikon rengi. */
 @Composable
-fun onLinkColor(): Color =
-    if (LocalStyle.current.accent.color == null) LocalPano.current.onAccent ?: Color.White else Color.White
+fun onLinkColor(): Color = LocalPano.current.onAccent ?: Color.White
 
-/** Sürgü ve gösterge dolgusu: vurgusu olan temada vurgu, klasikte yazı rengi. */
+/** Sürgü ve gösterge dolgusu: vurgusu olan temada vurgu, diğerlerinde yazı rengi. */
 @Composable
-fun fillColor(): Color = if (LocalPano.current.accent != null) activeColor() else LocalPano.current.text
+fun fillColor(): Color = activeColor()

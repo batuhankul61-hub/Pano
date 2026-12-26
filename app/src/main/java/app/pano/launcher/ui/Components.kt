@@ -38,8 +38,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.pano.launcher.settings.DockStyle
-import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.ui.theme.Corner
 import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.Accent
@@ -123,17 +121,13 @@ fun BigNumber(text: String, size: TextUnit = 56.sp, color: Color = LocalPano.cur
     Text(text, color = color, fontSize = size, fontWeight = weight, letterSpacing = (-size.value * 0.035f).sp, lineHeight = size)
 }
 
-/**
- * Dock ikonu. "Tek renk" stilinde etkin olan yumuşak bir kapsülle öne çıkar;
- * "Renkli" stilde her uygulama kendi renginde yuvarlatılmış bir kare olur.
- */
+/** Dock ikonu: etkin olan yumuşak bir kapsülle öne çıkar. */
 @Composable
 fun DockItem(
-    icon: ImageVector, label: String, onClick: () -> Unit, active: Boolean = false, tileColor: Color = Color.Gray,
+    icon: ImageVector, label: String, onClick: () -> Unit, active: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPano.current
-    val style = LocalStyle.current
     val base = modifier
         .width(96.dp)
         .height(72.dp)
@@ -141,35 +135,19 @@ fun DockItem(
         .clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }
 
-    if (style.dock == DockStyle.Colored) {
-        Box(base, contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(66.dp)
-                    .border(2.5.dp, if (active) activeColor() else Color.Transparent, corner(Corner.Control, 20.dp))
-                    .padding(4.dp)
-                    .clip(corner(Corner.Control, 16.dp))
-                    .background(tileColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
-            }
-        }
-    } else {
-        val accent = style.accent.color ?: colors.accent
-        val bg = when {
-            !active -> Color.Transparent
-            accent != null -> accent
-            else -> colors.raised
-        }
-        val fg = when {
-            !active -> colors.secondary
-            accent != null -> onActiveColor()
-            else -> colors.text
-        }
-        Box(base.background(bg), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(32.dp))
-        }
+    val accent = colors.accent
+    val bg = when {
+        !active -> Color.Transparent
+        accent != null -> accent
+        else -> colors.raised
+    }
+    val fg = when {
+        !active -> colors.secondary
+        accent != null -> onActiveColor()
+        else -> colors.text
+    }
+    Box(base.background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(32.dp))
     }
 }
 

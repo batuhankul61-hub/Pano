@@ -70,7 +70,7 @@ Kullanıcı kararı: Gemini Live, anahtarı kendisi Pano Ayarları → Pano Asis
 gitmesi kabul edildi. Kod `assistant/` paketinde.
 
 - **Uç nokta:** `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=…`
-- **Model:** `models/gemini-3.8-live` (Google'ın önerdiği Live modeli; doğal ses, Türkçe dahil dili kendi seçer), ses `Kore`.
+- **Model:** `models/gemini-live-1` (reddedilirse `models/gemini-3.8-live`; Google'ın önerdiği Live modeli; doğal ses, Türkçe dahil dili kendi seçer), ses `Kore`.
   Değiştirmek için `LiveProtocol.MODEL`.
 - **Ses:** mikrofon 16 kHz PCM (`AudioRecord`, VOICE_RECOGNITION, varsa yankı/gürültü bastırma), cevap 24 kHz
   (`AudioTrack`, USAGE_ASSISTANT). Oturum boyunca ses odağı `GAIN_TRANSIENT_MAY_DUCK`: müzik kısılır.

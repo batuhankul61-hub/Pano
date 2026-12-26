@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -95,7 +96,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import app.pano.launcher.navigation.formatDistance
 import app.pano.launcher.settings.LocalStyle
-import app.pano.launcher.ui.theme.themeContours
 import app.pano.launcher.ui.theme.Corner
 import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.fillColor
@@ -120,7 +120,7 @@ import java.util.Date
 import java.util.Locale
 
 /*
- * Ufuk: haritayı tuval yapan üçüncü düzen (Ayarlar > Geliştirici > Stil > Arayüz).
+ * Ufuk: haritayı tuval yapan düzen ("Ufuk", "Gece Ufku", "Panoramik", "HyperX", "Kızıl Alaşım" ve "Titan" temaları).
  *
  * İlkeler:
  *  - Ekranın çoğu harita. Araç ve sürüş bilgisi solda dar bir sütunda.
@@ -234,13 +234,17 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     val panorama = colors.panorama
                     // HyperX: harita tüm alanın altında; sol bölme ve yarık onun üstünde. Rota önizlenirken sol bölme çekilir.
                     val hyper = colors.hyper
-                    val compact = (driving || navActive) && !horizon && !panorama && !hyper
+                    val alloy = colors.alloy
+                    val titan = colors.titan
+                    val compact = (driving || navActive) && !horizon && !panorama && !hyper && !alloy && !titan
                     val carColumn by animateDpAsState(
                         if (compact) CarColumnCompactWidth else CarColumnWidth, tween(UfukMotionMs * 2), label = "araç-sütunu",
                     )
                     val columnWidth = when {
                         panorama -> PanoramaRailWidth
                         hyper -> if (navNarrow) 0.dp else HyperColumnWidth
+                        alloy -> 0.dp
+                        titan -> TitanColumnWidth
                         else -> carColumn
                     }
                     // Dikey başlığın ölçülen boyu: kartlar, banner ve görüşme kartı haritanın üstünden başlar.
@@ -249,12 +253,14 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     val mapTop = when {
                         panorama -> panoramaStripHeight(portrait)
                         hyper -> HyperTopHeight
+                        alloy -> AlloyTopHeight
+                        titan -> if (portrait) TitanHeaderHeight else 0.dp
                         portrait -> headerHeight
                         else -> 0.dp
                     }
                     androidx.compose.runtime.SideEffect {
                         UfukBannerArea.start = if (portrait) 24.dp else if (panorama) PanoramaBannerStart else if (hyper) HyperBannerStart else columnWidth + 24.dp
-                        if (hyper) UfukBannerArea.end = 24.dp
+                        if (hyper || alloy || titan) UfukBannerArea.end = 24.dp
                         UfukBannerArea.top = mapTop
                     }
                     if (panorama) {
@@ -265,6 +271,16 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     } else if (hyper) {
                         HyperHome(
                             volume, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
+                            bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (alloy) {
+                        AlloyHome(
+                            cardOpen = panel != null, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
+                            bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (titan) {
+                        TitanHome(
+                            endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
                             bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
                         )
                     } else if (portrait) {
@@ -336,7 +352,7 @@ private fun CarColumn(compact: Boolean, modifier: Modifier) {
     // Sürüşte şarj görünümü hiç açılmaz (hatalı bir sinyal hızı gizlemesin).
     val charge = v.charge?.takeIf { it.isActive && !driving }
 
-    Column(modifier.background(c.card).themeContours(c).padding(start = 36.dp, end = 32.dp, top = 28.dp, bottom = 20.dp)) {
+    Column(modifier.background(c.card).padding(start = 36.dp, end = 32.dp, top = 28.dp, bottom = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             GearSelector(v.gear, driving)
             Spacer(Modifier.weight(1f))
@@ -378,7 +394,7 @@ private fun CarHeader(compact: Boolean, modifier: Modifier) {
     val driving by VehicleHub.isDriving.collectAsState()
     val charge = v.charge?.takeIf { it.isActive && !driving }
 
-    Column(modifier.background(c.card).themeContours(c).padding(start = 36.dp, end = 32.dp, top = 24.dp, bottom = 20.dp)) {
+    Column(modifier.background(c.card).padding(start = 36.dp, end = 32.dp, top = 24.dp, bottom = 20.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 GearSelector(v.gear, driving)
@@ -937,7 +953,7 @@ private fun BoxScope.PanelHost(
             HyperClimate(climate, Modifier.fillMaxSize())
             return@AnimatedVisibility
         }
-        val shape = if (c.hyper) HyperPanelShape else corner(Corner.Panel, 28.dp)
+        val shape = if (c.hyper) HyperPanelShape else if (c.alloy) AlloyPanelShape else corner(Corner.Panel, 28.dp)
         // Kart sağa sürüklenip bırakılınca kapanır; az çekilirse yerine yaylanır. İçerideki kendi
         // yatay hareketler (kapak kaydırma, ilerleme çubuğu) önce davranır ve sürüklemeyi tüketir.
         val drag = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -948,7 +964,7 @@ private fun BoxScope.PanelHost(
         // Dikeyde kart başlığın altından başlar (klima başlığı da örter); rota önizlemesinde haritanın
         // alt kısmına iner, rota üstte görünür (harita aynı oranda bottomInset alıyor).
         val portraitTop = when {
-            p == UfukPanel.Climate -> if (c.hyper) mapTop else 0.dp // HyperX'te üst bar açıkta kalır
+            p == UfukPanel.Climate -> if (c.hyper || c.alloy) mapTop else 0.dp // üst barı olan temada bar açıkta kalır
             navNarrow -> mapTop + (maxHeight - mapTop) * (1f - NavNarrowInset)
             else -> mapTop
         }
@@ -984,7 +1000,7 @@ private fun BoxScope.PanelHost(
                         dragScope.launch { drag.snapTo((drag.value + dx).coerceAtLeast(0f)) }
                     }
                 }
-                .clip(shape).background(c.card).then(if (c.hyper) Modifier.hyperPanelEdge() else Modifier.border(1.dp, c.hairline, shape)),
+                .clip(shape).background(c.card).then(if (c.hyper) Modifier.hyperPanelEdge() else if (c.alloy) Modifier.alloyPanelEdge() else Modifier.border(1.dp, c.hairline, shape)),
         ) {
             AnimatedContent(
                 p,
@@ -1142,25 +1158,21 @@ private fun BottomBar(
     }
 }
 
-/** Uygulamaların üstündeki şeridin zemini: gündüz uygulamaların beyazından ayrılan gri, gece neredeyse siyah. */
-private fun overlayBarColor(c: PanoColors): Color = c.bar ?: if (c.isDark) Color(0xFF0A0A0B) else Color(0xFFE6E6EB)
-
-/** Şerit ile uygulama arasındaki kalın kenar ve ayırıcılar. */
-private fun overlayEdgeColor(c: PanoColors): Color = if (c.isDark) Color(0xFF3A3A3F) else Color(0xFFB8B8C0)
-
 /** Pano'ya (ana sayfaya) dönüş: şeridin en solunda, en büyük düğme. */
 @Composable
-private fun HomeButton(onClick: () -> Unit, compact: Boolean = false) {
+private fun HomeButton(onClick: () -> Unit, skin: ControlSkin) {
     val c = LocalPano.current
+    // Kendi köşesi olmayan temada tam yuvarlak yerine yumuşak dikdörtgen.
+    val shape = if (c.corners != null) skin.key else RoundedCornerShape(18.dp)
     Box(
-        Modifier.width(if (compact) 92.dp else 104.dp).height(if (compact) 60.dp else 80.dp)
-            .clip(corner(Corner.Control, if (compact) 18.dp else 22.dp))
-            .background(if (c.isDark) c.raised else c.card)
+        Modifier.width(92.dp).height(60.dp).clip(shape)
+            .background(if (c.corners != null) skin.keyFill else SolidColor(if (c.isDark) c.raised else c.card))
+            .then(skin.keyEdge?.let { Modifier.border(it, shape) } ?: Modifier)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Pano ana sayfası" },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(PanoIcons.Home, contentDescription = null, tint = c.text, modifier = Modifier.size(if (compact) 32.dp else 38.dp))
+        Icon(PanoIcons.Home, contentDescription = null, tint = c.text, modifier = Modifier.size(32.dp))
     }
 }
 
@@ -1211,12 +1223,15 @@ private fun BarTemp(
 @Composable
 private fun BarApp(
     icon: ImageVector, label: String, active: Boolean = false, dimmed: Boolean = false, playing: Boolean = false,
-    compact: Boolean = false, onClick: () -> Unit,
+    /** Uygulamaların üstündeki ince şeritte dolu: düğme küçülür ve temanın tuşuna benzer. */
+    skin: ControlSkin? = null, onClick: () -> Unit,
 ) {
     val c = LocalPano.current
+    val compact = skin != null
     // Gece Ufku: dolu kutu yok, etkin ikon ışıkla ve altındaki ufuk çizgisiyle belli olur.
     val filled = active && !c.horizon && !c.panorama
     val fg = when {
+        skin != null && active -> skin.onInk
         filled -> onActiveColor()
         active -> activeColor()
         dimmed -> c.tertiary
@@ -1237,8 +1252,14 @@ private fun BarApp(
                 )
             }
         }.width(if (compact) 84.dp else 96.dp).height(if (compact) 60.dp else 80.dp)
-            .clip(corner(Corner.Control, if (compact) 18.dp else 22.dp))
-            .background(if (filled) activeColor() else Color.Transparent)
+            .then(
+                if (skin != null) {
+                    val shape = if (c.corners != null) skin.key else RoundedCornerShape(18.dp)
+                    val fill = if (active) skin.onFill else skin.barItem
+                    val edge = if (active) skin.onEdge else skin.keyEdge.takeIf { skin.barItem != null }
+                    Modifier.clip(shape).then(fill?.let { Modifier.background(it) } ?: Modifier).then(edge?.let { Modifier.border(it, shape) } ?: Modifier)
+                } else Modifier.clip(corner(Corner.Control, 22.dp)).background(if (filled) activeColor() else Color.Transparent),
+            )
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -1310,6 +1331,7 @@ fun UfukOverlayBar(
     val climate = remember { app.pano.launcher.vehicle.ClimateStore.load(context) }
     val volume = rememberUfukVolume()
     val popup = UfukOverlayState.popup
+    val skin = controlSkin()
 
     // Ses düğmesine dokununca gösterge açılır; son dokunuştan bir süre sonra kapanır.
     LaunchedEffect(volume.touchedAt) {
@@ -1360,25 +1382,22 @@ fun UfukOverlayBar(
             ) {
                 androidx.compose.animation.AnimatedVisibility(
                     popup == OverlayPopup.Climate,
-                    enter = fadeIn(tween(UfukMotionMs / 2)) + slideInVertically(tween(UfukMotionMs)) { it },
-                    exit = fadeOut(tween(UfukMotionMs)) + slideOutVertically(tween(UfukMotionMs)) { it },
+                    enter = skin.cardIn, exit = skin.cardOut,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 ) {
                     OverlayClimateCard(climate) { UfukOverlayState.dismiss() }
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     popup == OverlayPopup.Volume,
-                    enter = fadeIn(tween(UfukMotionMs / 2)) + slideInVertically(tween(UfukMotionMs)) { it },
-                    exit = fadeOut(tween(UfukMotionMs)) + slideOutVertically(tween(UfukMotionMs)) { it },
+                    enter = skin.cardIn, exit = skin.cardOut,
                     // Ses düğmelerinin hemen üstünde.
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
                 ) {
-                    VolumeHudBody(volume, Modifier.swallowTaps(), edge = overlayEdgeColor(LocalPano.current))
+                    VolumeHudBody(volume, Modifier.swallowTaps(), skin)
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     popup == OverlayPopup.Quick,
-                    enter = fadeIn(tween(UfukMotionMs / 2)) + slideInVertically(tween(UfukMotionMs)) { it },
-                    exit = fadeOut(tween(UfukMotionMs)) + slideOutVertically(tween(UfukMotionMs)) { it },
+                    enter = skin.cardIn, exit = skin.cardOut,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                 ) {
                     OverlayQuickCard { UfukOverlayState.dismiss() }
@@ -1413,11 +1432,11 @@ private fun OverlayPopup?.coversApp(): Boolean = this == OverlayPopup.Climate ||
 @Composable
 private fun OverlayQuickCard(onClose: () -> Unit) {
     val c = LocalPano.current
-    val shape = corner(Corner.Panel, 28.dp)
+    val skin = controlSkin()
     Column(
         // İçeriği kadar uzar (koltuk/direksiyon satırları araca göre var ya da yok); sığmazsa kayar.
         Modifier.width(1000.dp).heightIn(max = popupHeight(OverlayPopup.Quick) - 24.dp).swallowTaps()
-            .clip(shape).background(c.card).border(2.dp, overlayEdgeColor(c), shape)
+            .clip(skin.card).background(skin.cardFill).border(skin.cardEdge, skin.card)
             .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1441,16 +1460,15 @@ private fun OverlayStrip(
     val c = LocalPano.current
     val context = LocalContext.current
     val playing by MediaHub.state.collectAsState()
-    val edge = overlayEdgeColor(c)
+    val skin = controlSkin()
     val byd = remember { app.pano.launcher.Launch.hasCarSettings(context) }
     Row(
-        modifier.background(overlayBarColor(c))
-            .drawBehind { drawRect(edge, size = androidx.compose.ui.geometry.Size(size.width, 3.dp.toPx())) }
+        modifier.background(skin.bar).drawBehind(skin.barTop)
             .padding(start = 8.dp, end = 12.dp, top = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HomeButton({ onOpen(Screen.Home) }, compact = true)
-        Box(Modifier.padding(start = 10.dp, end = 2.dp).width(1.dp).height(36.dp).background(edge))
+        HomeButton({ onOpen(Screen.Home) }, skin)
+        Box(Modifier.padding(start = 10.dp, end = 2.dp).width(1.dp).height(36.dp).background(skin.divider))
         BarTemp(
             "Sürücü", climate.driver, climate.step, climate.isOff,
             onDown = { climate.changeDriver(-0.5f) }, onUp = { climate.changeDriver(0.5f) },
@@ -1458,20 +1476,20 @@ private fun OverlayStrip(
         )
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             val isPlaying = playing?.isPlaying == true
-            BarApp(PanoIcons.Music, if (isPlaying) "Müzik, çalıyor" else "Müzik", playing = isPlaying, compact = true) {
+            BarApp(PanoIcons.Music, if (isPlaying) "Müzik, çalıyor" else "Müzik", playing = isPlaying, skin = skin) {
                 // Müzik kartı Pano'da açılır; çalan ya da radyo yoksa müzik uygulaması.
                 if (playing != null || Launch.hasRadio(context)) { AppSheet.openMusic(); onOpen(Screen.Home) }
                 else Launch.music(context, null)
             }
             // Telefon kartı Pano'da açılır (kendi telefon ekranımız).
-            BarApp(PanoIcons.Phone, "Telefon", compact = true) { AppSheet.openPhone(); onOpen(Screen.Home) }
-            BarApp(PanoIcons.Fan, "Klima", active = climateOpen, compact = true) { onClimate() }
+            BarApp(PanoIcons.Phone, "Telefon", skin = skin) { AppSheet.openPhone(); onOpen(Screen.Home) }
+            BarApp(PanoIcons.Fan, "Klima", active = climateOpen, skin = skin) { onClimate() }
             // Hızlı ayarlar uygulamadan çıkmadan şeridin üstünde açılır (Pano'daki kartın aynısı).
-            BarApp(PanoIcons.Toggles, "Hızlı ayarlar", active = quickOpen, compact = true) { onQuick() }
+            BarApp(PanoIcons.Toggles, "Hızlı ayarlar", active = quickOpen, skin = skin) { onQuick() }
             // BYD'nin alt çubuğundaki araç ayarları ve ekranı döndürme; yalnızca BYD'de.
             if (byd) {
-                BarApp(PanoIcons.Car, "Araç ayarları", compact = true) { app.pano.launcher.Launch.carSettings(context) }
-                BarApp(PanoIcons.Rotate, "Ekranı döndür", compact = true) { app.pano.launcher.system.SystemActions.rotate(context) }
+                BarApp(PanoIcons.Car, "Araç ayarları", skin = skin) { app.pano.launcher.Launch.carSettings(context) }
+                BarApp(PanoIcons.Rotate, "Ekranı döndür", skin = skin) { app.pano.launcher.system.SystemActions.rotate(context) }
             }
         }
         if (climate.dualZone) {
@@ -1481,7 +1499,7 @@ private fun OverlayStrip(
                 onOpen = onClimate, compact = true,
             )
         }
-        Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(36.dp).background(edge))
+        Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(36.dp).background(skin.divider))
         VolumeControl(volume, compact = true)
     }
 }
@@ -1524,7 +1542,7 @@ private fun OverlayHandle(modifier: Modifier, onShow: () -> Unit) {
     ) {
         Box(
             Modifier.width(160.dp).height(8.dp).clip(RoundedCornerShape(4.dp))
-                .background(c.text.copy(alpha = 0.45f)),
+                .background(c.accent?.copy(alpha = 0.75f) ?: c.text.copy(alpha = 0.45f)),
         )
     }
 }
@@ -1539,10 +1557,10 @@ private fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGes
 @Composable
 private fun OverlayClimateCard(climate: ClimateState, onClose: () -> Unit) {
     val c = LocalPano.current
-    val shape = corner(Corner.Panel, 28.dp)
+    val skin = controlSkin()
     Row(
         Modifier.fillMaxWidth().height(popupHeight(OverlayPopup.Climate) - 24.dp).swallowTaps()
-            .clip(shape).background(c.card).border(2.dp, overlayEdgeColor(c), shape)
+            .clip(skin.card).background(skin.cardFill).border(skin.cardEdge, skin.card)
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1773,15 +1791,15 @@ private fun VolumeHud(volume: UfukVolume, modifier: Modifier) {
  * sürüklemek sesi ayarlar. Tek renk; yalnızca sessizde kırmızı.
  */
 @Composable
-private fun VolumeHudBody(volume: UfukVolume, modifier: Modifier = Modifier, edge: Color? = null) {
+private fun VolumeHudBody(volume: UfukVolume, modifier: Modifier = Modifier, skin: ControlSkin? = null) {
     val c = LocalPano.current
     val silent = volume.muted || volume.level == 0
     val fraction = if (volume.muted) 0f else volume.level / volume.max.toFloat()
     val shown by animateFloatAsState(fraction, tween(UfukMotionMs / 2), label = "ses-seviyesi")
-    val shape = corner(Corner.Panel, 44.dp)
+    val shape = if (skin != null && c.corners != null) skin.card else corner(Corner.Panel, 44.dp)
     Row(
-        modifier.height(88.dp).clip(shape).background(c.card)
-            .then(if (edge != null) Modifier.border(2.dp, edge, shape) else Modifier.border(1.dp, c.hairline, shape))
+        modifier.height(88.dp).clip(shape).background(skin?.cardFill ?: SolidColor(c.card))
+            .border(skin?.cardEdge ?: androidx.compose.foundation.BorderStroke(1.dp, c.hairline), shape)
             .padding(start = 26.dp, end = 30.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
