@@ -15,6 +15,8 @@ name: Sürüm yayınla
 on:
   push:
     tags: ["v*"]
+  # Elle çalıştırma: derler ve imzayı denetler, YAYINLAMAZ (akışı denemek için).
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -38,9 +40,14 @@ jobs:
       - name: Etiket ve sürüm kodu aynı mı
         id: surum
         run: |
+          count="$(git rev-list --count HEAD)"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "Deneme çalışması (etiket yok): sürüm kodu $count, yayın yapılmayacak."
+            echo "code=$count" >> "$GITHUB_OUTPUT"; echo "name=0.2.$count" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           tag="${GITHUB_REF_NAME}"
           code="${tag#v}"; code="${code%%-*}"
-          count="$(git rev-list --count HEAD)"
           if [ "$code" != "$count" ]; then
             echo "::error::Etiket $tag ama bu commit'in sürüm kodu $count. Etiketi v$count olarak ver."
             exit 1
@@ -78,17 +85,23 @@ jobs:
         id: apk
         run: |
           apk="app/build/outputs/apk/release/app-release.apk"
-          signer="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          sha="$("$signer" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          ls -l "$apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          echo "apksigner: $signer"
+          # Sertifika bilgisi açık bilgidir (gizli değil); tamamı loga yazılır.
+          "$signer" verify --print-certs "$apk" | tee sertifika.txt
+          sha="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' sertifika.txt | tr -d '[:space:]')"
           if [ "$sha" != "$PANO_CERT_SHA256" ]; then
-            echo "::error::APK beklenen anahtarla imzalanmamış ($sha). Secret'ları denetle."
+            echo "::error::APK beklenen anahtarla imzalanmamış (okunan özet: '${sha}')."
             exit 1
           fi
+          echo "İmza doğru: $sha"
           out="Pano-${{ steps.surum.outputs.name }}.apk"
           cp "$apk" "$out"
           echo "file=$out" >> "$GITHUB_OUTPUT"
 
       - name: Sürümü yayınla
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
