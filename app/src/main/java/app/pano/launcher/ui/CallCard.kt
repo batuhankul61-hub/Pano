@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +45,8 @@ import app.pano.launcher.phone.CallInfo
 import app.pano.launcher.phone.CallPhase
 import app.pano.launcher.phone.formatCallDuration
 import app.pano.launcher.phone.label
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.LocalPano
 import kotlinx.coroutines.delay
 
@@ -65,7 +66,7 @@ val CallCardWidth = 640.dp
 @Composable
 fun CallCard(call: CallInfo, modifier: Modifier = Modifier) {
     val c = LocalPano.current
-    val shape = RoundedCornerShape(36.dp)
+    val shape = corner(Corner.Control, 36.dp)
     var keypad by remember(call.phase) { mutableStateOf(false) }
     Column(
         modifier.clip(shape).background(c.card).border(1.dp, c.hairline, shape)
@@ -152,7 +153,7 @@ private fun Duration(since: Long, endedAt: Long?) {
 @Composable
 private fun PillButton(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(88.dp).clip(RoundedCornerShape(44.dp)).background(color)
+        modifier.height(88.dp).clip(corner(Corner.Panel, 44.dp)).background(color)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -167,7 +168,7 @@ private fun PillButton(label: String, icon: ImageVector, color: Color, modifier:
 private fun CallAction(icon: ImageVector, label: String, on: Boolean = false, tint: Color? = null, onClick: () -> Unit) {
     val c = LocalPano.current
     Column(
-        Modifier.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick)
+        Modifier.clip(corner(Corner.Control, 20.dp)).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }.padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -201,7 +202,7 @@ private fun DtmfPad(modifier: Modifier) {
                 Row(Modifier.fillMaxWidth().height(76.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { k ->
                         Box(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(c.raised)
+                            Modifier.weight(1f).fillMaxHeight().clip(corner(Corner.Control, 20.dp)).background(c.raised)
                                 .clickable(role = Role.Button) {
                                     sent = (sent + k).takeLast(24)
                                     CallHub.dtmf(k[0])

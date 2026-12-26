@@ -74,7 +74,15 @@ object AppSheet {
         music = true
     }
 
+    /** "Nereye?" doğrudan yakındaki şarj istasyonlarıyla açılsın mı; ekran açılırken bir kez okunur. */
+    private var navCharging = false
+
+    fun openChargers() { openNav(); navCharging = true }
+
+    fun takeNavCharging(): Boolean = navCharging.also { navCharging = false }
+
     fun openNav() {
+        navCharging = false
         app.pano.launcher.system.SidePanel.close()
         page = null
         music = false

@@ -4,7 +4,7 @@ import android.content.Context
 import android.provider.Telephony
 
 /**
- * Pano'nun mesaj okuyabileceği kaynakların durumu; Ayarlar → Bildirimler'de dürüstçe gösterilir.
+ * Pano'nun mesaj okuyabileceği kaynakların durumu; Ayarlar → Bildirim ve asistan'de dürüstçe gösterilir.
  *
  * Pano mesajları yalnızca araçta yüklü uygulamaların Android bildirimlerinden okur.
  * BYD DiLink 3.0'da (Atto 2, firmware 2511) telefonun SMS'i Bluetooth ile araca gelmiyor:

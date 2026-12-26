@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import app.pano.launcher.Launch
 import app.pano.launcher.settings.FavoriteApp
 import app.pano.launcher.settings.FavoritesStore
+import app.pano.launcher.ui.theme.Corner
+import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.LocalPano
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -196,7 +198,7 @@ private fun AppCell(app: AppEntry, favorites: List<FavoriteApp>) {
     val favorite = favorites.any { it.packageName == app.packageName && it.className == app.className }
     val source = rememberLaunchSource()
     Column(
-        Modifier.clip(RoundedCornerShape(20.dp))
+        Modifier.clip(corner(Corner.Control, 20.dp))
             .combinedClickable(
                 role = Role.Button,
                 onLongClickLabel = if (favorite) "Favorilerden çıkar" else "Favorilere ekle",

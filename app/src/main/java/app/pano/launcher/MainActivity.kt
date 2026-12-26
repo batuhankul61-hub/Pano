@@ -144,6 +144,8 @@ class MainActivity : ComponentActivity() {
         WeatherHub.start(this)
         // Araç verisi: BYD veri yolu, yoksa GPS hızı, o da yoksa önizleme.
         app.pano.launcher.vehicle.VehicleHub.start(this)
+        // Deneysel, ayardan açılır: navigasyon yönü sürücü göstergesinde.
+        app.pano.launcher.navigation.ClusterNav.start(this)
         // Direksiyondaki sesli asistan tuşu; Pano öndeyken asistan bu ekranda açılır.
         app.pano.launcher.assistant.VoiceKey.onResume(this)
     }
@@ -162,7 +164,7 @@ fun PanoApp(screen: Screen, onNavigate: (Screen) -> Unit) {
     // Launcher olduğumuz için geri tuşu uygulamadan çıkmaz, ana sayfaya döner.
     BackHandler { onNavigate(Screen.Home) }
 
-    // Geliştirici modunda seçilebilen CarPlay / iOS havasındaki cam arayüz.
+    // Yerleşimi seçilen tema belirler (VisualTheme.layout).
     // Harita tüm ekranlar ve iki düzen arasında paylaşılıyor; geçişlerde yeniden yüklenmiyor.
     app.pano.launcher.ui.ProvideMapHolder {
         Box(Modifier.fillMaxSize()) {

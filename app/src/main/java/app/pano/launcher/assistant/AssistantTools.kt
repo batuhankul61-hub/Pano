@@ -136,7 +136,7 @@ object AssistantTools {
                 "phone_call",
                 "Telefonla arama yapar (araca bağlı telefon üzerinden). target: kişi adı ya da söylenen numara. " +
                     "HER ZAMAN önce confirm=false ile çağır: kimi arayacağını bulur, arama YAPMAZ. Sonucu kullanıcıya kısaca söyle " +
-                    "('Ahmet'i arıyorum, onaylıyor musun?') ve onay iste. Kullanıcı açıkça onaylarsa aynı target ile confirm=true çağır. " +
+                    "('Ahmet'i arıyorum, onaylıyor musun?') ve onay iste. Kullanıcı açıkça onaylarsa sonuçtaki callee.name (yoksa aynı numara) ile confirm=true çağır. " +
                     "Birden çok eşleşme dönerse hangisi olduğunu sor; hiç bulunamazsa numarayı söylemesini iste.",
                 props(
                     "target" to str("Aranacak kişinin adı ya da numara (rakamlarla)."),

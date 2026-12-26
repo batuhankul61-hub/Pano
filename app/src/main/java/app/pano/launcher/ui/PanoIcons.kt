@@ -110,6 +110,9 @@ object PanoIcons {
         "M8 4h8a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 1 0-7zM8 13h8a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 1 0-7z" +
             circle(16f, 7.5f, 1.75f) + circle(8f, 16.5f, 1.75f),
     )
+    /** Ekran (görünüm) ve katlı harita: ayar bölümleri. */
+    val Display = line("display", "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM12 17v3.5M8.5 20.5h7M7 13l3-3 3 2 4-4")
+    val Map = line("map", "M3.5 6.5L9 4.5l6 2 5.500-2v13L15 19.500l-6-2-5.500 2zM9 4.500v13M15 6.500v13")
     val Sliders = line("sliders", "M4 7h9M17 7h3M4 17h3M11 17h9" + circle(15f, 7f, 2f) + circle(9f, 17f, 2f))
     val Lock = line("lock", "M7 10.5h10a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 8 0v2.5")
     val Unlock = line("unlock", "M7 10.5h10a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 7.6-1.8")
