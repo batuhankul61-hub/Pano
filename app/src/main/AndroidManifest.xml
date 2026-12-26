@@ -105,6 +105,17 @@
             </intent-filter>
         </activity>
 
+        <!-- DENEYSEL: sürücü göstergesindeki Pano ekranı (BYD sanal ekranı, display 1). Ayrı görev: orta ekrandaki
+             Pano'yu taşımaz. Göstergeye geçişi ADB kabuğu yapar; ayrıntı ClusterActivity.kt. -->
+        <activity
+            android:name=".cluster.ClusterActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="app.pano.launcher.cluster" />
+
         <!-- Çalan müziği okumak için (kullanıcı bildirim erişimi vermeli) -->
         <service
             android:name=".media.MediaListenerService"

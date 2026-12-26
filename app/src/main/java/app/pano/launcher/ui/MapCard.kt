@@ -339,6 +339,8 @@ internal fun LiveMap(
     horizon: Boolean = false,
     /** Haritanın solunu örten panellerin payı (oran); yalnızca [horizon] ile. */
     startInset: Float = 0f,
+    /** Araç okunun boyu (1 = varsayılan). Sürücü göstergesinde ok küçük ekranda fazla büyük kalıyordu. */
+    puckScale: Float = 1f,
 ) {
     val context = LocalContext.current
     val holder = checkNotNull(LocalMapHolder.current) { "LiveMap, ProvideMapHolder içinde kullanılmalı" }
@@ -375,7 +377,7 @@ internal fun LiveMap(
         night = night,
     )
     // Stil ve görünüm ayarı birlikte anahtar: biri değişince stil yeniden yüklenip ayar uygulanır.
-    val styleKey = "$styleUrl|$look"
+    val styleKey = "$styleUrl|$look|$puckScale"
     val routeColor = settings.routeColor
     LaunchedEffect(locationMap) { holder.locationActive.value = locationMap != null }
     LaunchedEffect(styleKey, showLocation, bottomInset, endInset, interactive, startInset) {
@@ -446,7 +448,7 @@ internal fun LiveMap(
             val onStyle = Style.OnStyleLoaded { style ->
                 holder.ready.value = true
                 applyLook(style, look)
-                if (showLocation && enableLocation(context, map, style, night?.arrow)) {
+                if (showLocation && enableLocation(context, map, style, night?.arrow, puckScale)) {
                     holder.locationOn = true
                     locationMap = map
                 }
@@ -853,14 +855,21 @@ private fun LocationComponent.track(mode: Int, zoom: Double, tilt: Double) {
 }
 
 @SuppressLint("MissingPermission")
-private fun enableLocation(context: Context, map: MapLibreMap, style: Style, arrow: Int?): Boolean {
+private fun enableLocation(context: Context, map: MapLibreMap, style: Style, arrow: Int?, scale: Float = 1f): Boolean {
     if (!hasLocationPermission(context)) return false
     return try {
         map.locationComponent.apply {
             activateLocationComponent(
                 LocationComponentActivationOptions.builder(context, style)
                     .useDefaultLocationEngine(false)
-                    .apply { if (arrow != null) locationComponentOptions(LocationComponentOptions.builder(context).gpsDrawable(arrow).build()) }
+                    .apply {
+                        if (arrow != null || scale != 1f) locationComponentOptions(
+                            LocationComponentOptions.builder(context)
+                                .apply { if (arrow != null) gpsDrawable(arrow) }
+                                .apply { if (scale != 1f) minZoomIconScale(0.6f * scale).maxZoomIconScale(scale) }
+                                .build(),
+                        )
+                    }
                     .build(),
             )
             isLocationComponentEnabled = true
