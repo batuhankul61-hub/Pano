@@ -61,6 +61,7 @@ import app.pano.launcher.Launch
 import app.pano.launcher.assistant.PanoAssistant
 import app.pano.launcher.assistant.AssistantKey
 import app.pano.launcher.media.MediaHub
+import app.pano.launcher.cluster.ClusterMap
 import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.MapContrast
@@ -282,7 +283,11 @@ private fun CarSection() {
         ) { on -> Settings.update { it.copy(vehicleCommands = on) } }
         if (style.vehicleCommands) DriveCommandRows()
     }
-    Group("Sürücü göstergesi") { ClusterGuidanceSetting() }
+    Group("Sürücü göstergesi") {
+        ClusterMapSetting()
+        Divider()
+        ClusterGuidanceSetting()
+    }
     // Kapı kilidi, koltuk ve direksiyon ısıtma: yalnızca araçtan okunabiliyorsa çizilir.
     QuickSettingsScreen(scroll = false, part = QuickPart.Vehicle, onClose = {})
 }
@@ -546,6 +551,30 @@ private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
         }
         Icon(PanoIcons.ChevronRight, contentDescription = null, tint = colors.tertiary, modifier = Modifier.size(20.dp))
     }
+}
+
+/** Haritayı sürücü göstergesinde gösterme ([ClusterMap]). Kalıcı ayar değildir: P'den çıkınca kapanır, elle yeniden açılır. */
+@Composable
+private fun ClusterMapSetting() {
+    val context = LocalContext.current
+    val v by app.pano.launcher.vehicle.VehicleHub.state.collectAsState()
+    val driving by app.pano.launcher.vehicle.VehicleHub.isDriving.collectAsState()
+    val status by ClusterMap.status.collectAsState()
+    val parked = remember(v, driving) { ClusterMap.isParked() }
+    SwitchRowSetting(
+        "Haritayı göstergede göster (deneysel)",
+        when (status.phase) {
+            ClusterMap.Phase.Off -> status.message ?: if (parked) "Harita, hız ve vites" else "Yalnızca P'deyken açılır"
+            ClusterMap.Phase.Connecting -> "Bağlanılıyor… Ekranda ADB izni sorulursa onayla"
+            ClusterMap.Phase.Opening -> "Açılıyor…"
+            ClusterMap.Phase.Shown -> "Göstergede · P'den çıkınca kapanır"
+            ClusterMap.Phase.Closing -> status.message ?: "Aracın göstergesi geri getiriliyor…"
+        },
+        status.phase != ClusterMap.Phase.Off && status.phase != ClusterMap.Phase.Closing,
+        detail = "Vites P'den çıkınca, Pano kapanınca ya da hata olunca aracın kendi göstergesi geri gelir; yeniden P'ye alınca elle açman gerekir. " +
+            "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
+            "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
+    ) { on -> if (on) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
 }
 
 /** Navigasyon yönünü göstergeye gönderme; köprü yoksa anahtar yerine nedeni yazar. */

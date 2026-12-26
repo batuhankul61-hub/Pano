@@ -28,6 +28,8 @@ import app.pano.launcher.vehicle.VehicleHub
  * ```
  * 29/30/31 (gösterge boyutu) ve 1 (Qt bağlantısını koparır) asla gönderilmez.
  *
+ * Ayarlar › Araç'tan açılınca bu sırayı [ClusterMap] yapar (`oturum`).
+ *
  * Güvenlik: `sure` saniye sonra kendini kapatır (varsayılan 15, en çok 120). Ana ekranda (display 0) açılırsa
  * `onizleme` verilmedikçe hemen kapanır; orta ekranı örtmesin.
  */
@@ -35,6 +37,8 @@ class ClusterActivity : ComponentActivity() {
     companion object {
         private const val TAG = "ClusterScreen"
         const val EXTRA_SECONDS = "sure"
+        /** [ClusterMap] oturumu: süre sınırı yok, ekranı o kapatır. Geçerli oturum değilse hemen kapanır. */
+        const val EXTRA_SESSION = "oturum"
         const val EXTRA_PREVIEW = "onizleme"
         /** Ölçüm ızgarasını tasarımın üstüne çizer (BYD katmanlarının yerini fotoğraftan ölçmek için). */
         const val EXTRA_GRID = "izgara"
@@ -43,6 +47,7 @@ class ClusterActivity : ComponentActivity() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private var session: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,9 +58,19 @@ class ClusterActivity : ComponentActivity() {
             finish()
             return
         }
-        val seconds = intent.getIntExtra(EXTRA_SECONDS, DEFAULT_SECONDS).coerceIn(1, MAX_SECONDS)
-        Log.i(TAG, "açıldı: ekran $displayId, $seconds sn")
-        handler.postDelayed({ Log.i(TAG, "süre doldu, kapanıyor"); finish() }, seconds * 1000L)
+        session = intent.getStringExtra(EXTRA_SESSION)
+        if (session != null) {
+            if (!ClusterMap.attach(this, session)) {
+                Log.w(TAG, "geçersiz oturum, kapanıyor")
+                finish()
+                return
+            }
+            Log.i(TAG, "açıldı: ekran $displayId, Ayarlar'dan")
+        } else {
+            val seconds = intent.getIntExtra(EXTRA_SECONDS, DEFAULT_SECONDS).coerceIn(1, MAX_SECONDS)
+            Log.i(TAG, "açıldı: ekran $displayId, $seconds sn")
+            handler.postDelayed({ Log.i(TAG, "süre doldu, kapanıyor"); finish() }, seconds * 1000L)
+        }
 
         // Pano'nun süreci genelde zaten çalışıyor; değilse veri kaynakları burada başlar (hepsi tekrar çağrıya dayanıklı).
         Settings.load(this)
@@ -69,7 +84,14 @@ class ClusterActivity : ComponentActivity() {
         }
     }
 
+    /** Gösterge ekranı kaldırılırsa Android etkinliği orta ekrana taşır; orada kalmasın. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (session != null && display?.displayId == Display.DEFAULT_DISPLAY) finish()
+    }
+
     override fun onDestroy() {
+        if (session != null) ClusterMap.detach(this)
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
