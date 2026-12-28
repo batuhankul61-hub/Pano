@@ -7,9 +7,12 @@ import android.util.Log
 import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.pano.launcher.media.MediaHub
 import app.pano.launcher.navigation.PanoNav
 import app.pano.launcher.settings.Settings
+import app.pano.launcher.settings.VisualTheme
 import app.pano.launcher.ui.ProvideMapHolder
 import app.pano.launcher.ui.theme.PanoTheme
 import app.pano.launcher.vehicle.VehicleHub
@@ -42,6 +45,10 @@ class ClusterActivity : ComponentActivity() {
         const val EXTRA_PREVIEW = "onizleme"
         /** Ölçüm ızgarasını tasarımın üstüne çizer (BYD katmanlarının yerini fotoğraftan ölçmek için). */
         const val EXTRA_GRID = "izgara"
+        /** Yalnızca `onizleme` ile: ayarı değiştirmeden başka bir temayı göster ([VisualTheme] adı). */
+        const val EXTRA_THEME = "tema"
+        /** Yalnızca `onizleme` ile: örnek hız (bu değer), vites ve yön; ekranda "Örnek veri" yazar. */
+        const val EXTRA_SAMPLE = "ornek"
         private const val DEFAULT_SECONDS = 15
         private const val MAX_SECONDS = 120
     }
@@ -79,8 +86,13 @@ class ClusterActivity : ComponentActivity() {
         PanoNav.init(this)
 
         val grid = intent.getBooleanExtra(EXTRA_GRID, false)
+        val other = if (preview) VisualTheme.entries.find { it.name == intent.getStringExtra(EXTRA_THEME) } else null
+        val sample = intent.getIntExtra(EXTRA_SAMPLE, -1).takeIf { preview && session == null && displayId == Display.DEFAULT_DISPLAY && it >= 0 }
+        if (preview) WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         setContent {
-            PanoTheme(Settings.state.value) { ProvideMapHolder { ClusterScreen(grid, liveSpeed = session != null) } }
+            // Tema Pano'da değişince gösterge de anında değişir.
+            val style = Settings.state.value.let { if (other != null) it.copy(look = other) else it }
+            PanoTheme(style) { ProvideMapHolder { ClusterScreen(grid, liveSpeed = session != null, sampleSpeed = sample) } }
         }
     }
 

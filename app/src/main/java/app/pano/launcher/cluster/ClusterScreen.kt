@@ -2,19 +2,15 @@ package app.pano.launcher.cluster
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -23,24 +19,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +43,7 @@ import app.pano.launcher.navigation.ClusterGuide
 import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.navigation.NavHub
 import app.pano.launcher.navigation.PanoNav
+import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.ui.LiveMap
 import app.pano.launcher.ui.hasLocationPermission
 import app.pano.launcher.ui.rememberMapControls
@@ -57,10 +52,6 @@ import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.PanoColors
 import app.pano.launcher.vehicle.Gear
 import app.pano.launcher.vehicle.VehicleHub
-import app.pano.launcher.vehicle.VehicleState
-import kotlinx.coroutines.delay
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 /** Göstergenin tasarım tuvali: BYD sanal ekranı 1280×480 piksel. Ölçüler bu tuvale göre yazılır. */
 private const val CANVAS_W = 1280f
@@ -81,15 +72,14 @@ private const val SAFE_END = 850
 private const val SAFE_BOTTOM = 372
 
 /**
- * Sürücü göstergesi: arkada tüm ekranı kaplayan, kenarları zemine karışan eğik sürüş haritası; solda hız ve vites,
- * haritanın üstünde navigasyonda yön kartı, yoksa çalan müzik. Batarya ve menzil
- * BYD'nin alt çubuğunda olduğu için burada yok.
+ * Sürücü göstergesi: arkada eğik sürüş haritası, önünde seçili Pano temasının görünümü ([ClusterSkin]): hız, vites,
+ * navigasyonda yön, yoksa çalan müzik. Batarya ve menzil BYD'nin alt çubuğunda olduğu için burada yok.
  * [liveSpeed] ise hız yalnızca [ClusterMap.speed]'den (doğrudan araç; okunamazsa "—"), değilse (deneme/önizleme)
  * [VehicleHub]'dan gelir.
  * Renkler seçili temadan ([LocalPano]); bilinmeyen değer "—" olarak kalır, uydurulmaz.
  */
 @Composable
-fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false) {
+fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed: Int? = null) {
     // Gösterge her zaman gece görünümünde: gündüz hâli olan temalarda (Ufuk, CarPlay, Klasik) BYD'nin koyu katmanları
     // açık zeminde yamalı duruyordu.
     val colors = LocalPano.current.let { if (it.isDark) it else DarkPano }
@@ -101,7 +91,7 @@ fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false) {
             LocalPano provides colors,
             LocalTextStyle provides LocalTextStyle.current.copy(color = colors.text),
         ) {
-            ClusterCanvas(colors, liveSpeed)
+            ClusterCanvas(colors, liveSpeed, sampleSpeed)
             if (grid) CalibrationGrid()
         }
     }
@@ -137,211 +127,67 @@ private fun CalibrationGrid() {
     }
 }
 
-/** Haritanın görünür kısmının sol kenarı (hız bloğunun sağı); araç bununla [SAFE_END] arasının ortasında durur. */
-private const val MAP_START = 350
-
 @Composable
-private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean) {
+private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: Int?) {
     val hub by VehicleHub.state.collectAsState()
     val busSpeed by ClusterMap.speed.collectAsState()
-    val vehicle = if (liveSpeed) hub.copy(speedKmh = busSpeed) else hub
+    val speed = if (liveSpeed) busSpeed else hub.speedKmh
     val notices by ClusterMap.notices.collectAsState()
     val own by PanoNav.state.collectAsState()
     val other by NavHub.state.collectAsState()
     val music by MediaHub.state.collectAsState()
-    val guide = ClusterNav.guideOf(own, other)
-    val accent = colors.accent ?: colors.text
+    val theme = LocalStyle.current.look
+    val frame = clusterFrame(theme)
     val context = LocalContext.current
     val granted = remember { hasLocationPermission(context) }
     val controls = rememberMapControls()
-    val base = baseColor(colors)
 
-    Box(Modifier.fillMaxSize().background(backdrop(colors))) {
-        // Harita tüm göstergeyi kaplar: eğik, gidiş yönüne dönük sürüş görünümü (Gece Ufku kamerası). Araç hız bloğu ile
-        // BYD'nin sağdaki sürüş destek kutusu arasında, alt çubuğun üstünde durur.
+    Box(Modifier.fillMaxSize()) {
+        // Harita tüm göstergeyi kaplar: eğik, gidiş yönüne dönük sürüş görünümü. Araç, temanın harita bölgesinde durur.
         LiveMap(
             Modifier.fillMaxSize(), dark = true, showLocation = granted,
-            bottomInset = (480 - SAFE_BOTTOM) / 480f, endInset = (CANVAS_W - SAFE_END) / CANVAS_W,
-            horizon = true, startInset = MAP_START / CANVAS_W, puckScale = 0.35f, cityFallback = true,
+            bottomInset = (480 - frame.bottom) / 480f, endInset = (CANVAS_W - frame.right) / CANVAS_W,
+            horizon = true, startInset = frame.left / CANVAS_W, puckScale = 0.35f, cityFallback = true,
         )
         // Hıza göre yakınlık: yavaşta yakın, hızlıyken daha uzağı göster.
-        val zoom = when (val s = vehicle.speedKmh) {
+        val zoom = when (speed) {
             null -> 16.6
-            else -> if (s < 30) 17.0 else if (s < 60) 16.6 else if (s < 90) 15.8 else 15.0
+            else -> if (speed < 30) 17.0 else if (speed < 60) 16.6 else if (speed < 90) 15.8 else 15.0
         }
         LaunchedEffect(zoom, controls.hasLocation) { controls.setTrackingZoom(zoom) }
         // Stil gelene kadar harita açık renk boş zemin; göstergede parlamasın.
-        if (!controls.ready) Box(Modifier.fillMaxSize().background(base))
-        EdgeFade(base)
-        ThemeDecor(colors, accent)
-        // BYD göstergesi kendi katmanlarını her zaman bizim ekranımızın üstüne çiziyor (araçta 26.12.2026 görüldü):
-        // üst şerit, alt batarya/menzil çubuğu, sağda sürüş destek kutusu. Yazılar yalnızca [SAFE] alanında durur;
-        // menzil ve batarya BYD'nin alt çubuğunda zaten var, burada tekrarlanmaz.
-        Box(Modifier.fillMaxSize().padding(start = SAFE_START.dp, top = SAFE_TOP.dp, end = (CANVAS_W - SAFE_END).dp, bottom = (480 - SAFE_BOTTOM).dp)) {
-            SpeedBlock(vehicle, colors, accent, Modifier.align(Alignment.CenterStart).width(290.dp))
-            // Göstergeyi kapatmayan ikaz (tanınmayan kod): hız bloğunun altında tek satır.
-            if (liveSpeed) notices.firstOrNull()?.let { n ->
-                Text(if (notices.size > 1) "${n.label} (+${notices.size - 1})" else n.label, color = Color(0xFFFFC447), fontSize = 18.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).width(480.dp))
-            }
-            Box(Modifier.fillMaxSize().padding(start = (MAP_START - SAFE_START).dp)) {
-                // Araç haritanın alt ortasında; yön kartı da şarkı da sol üstte, onu örtmez.
-                if (guide != null) {
-                    MapGuide(guide, accent, Modifier.align(Alignment.TopStart))
-                } else music?.let { m ->
-                    Column(Modifier.align(Alignment.TopStart).clip(RoundedCornerShape(14.dp)).background(Color(0xB3000000))
-                        .padding(horizontal = 14.dp, vertical = 8.dp).width(300.dp)) {
-                        Text(m.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (m.artist.isNotBlank()) Text(m.artist, color = Color(0xFFB0B0B8), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                // OpenStreetMap lisansı gereği veri kaynağı görünür kalmalı.
-                Text("© OpenFreeMap © OpenMapTiles © OpenStreetMap", color = Color(0x99FFFFFF), fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.BottomEnd))
-            }
-        }
-        if (vehicle.isPreview) {
-            Text("Önizleme · araç verisi yok", color = colors.tertiary, fontSize = 18.sp,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = SAFE_START.dp, top = (SAFE_BOTTOM - 26).dp))
-        }
-    }
-}
-
-/** Haritanın kenarlarının karıştığı renk: zeminin en koyu tonu. */
-private fun baseColor(colors: PanoColors): Color = when {
-    colors.horizon -> Color(0xFF0B1020)
-    colors.panorama -> Color(0xFF02040A)
-    colors.hyper -> Color(0xFF0A0A0C)
-    colors.alloy -> Color(0xFF0A0607)
-    colors.titan -> Color(0xFF0E1215)
-    else -> colors.background
-}
-
-/**
- * Haritayı zemine kaynaştırır: solda hız bloğunun arkası koyu (okunsun), üstte ve altta BYD şeritlerinin altı,
- * sağda sürüş destek kutusunun altı hafifçe kararır. Kutu ya da çerçeve yok.
- */
-@Composable
-private fun EdgeFade(base: Color) {
-    Canvas(Modifier.fillMaxSize()) {
-        val u = size.width / CANVAS_W // tuval birimi → piksel
-        drawRect(Brush.horizontalGradient(
-            0f to base, (250 * u / size.width) to base.copy(alpha = 0.92f), (MAP_START * u / size.width) to base.copy(alpha = 0.55f),
-            ((MAP_START + 120) * u / size.width) to Color.Transparent,
-        ))
-        // Sağda BYD'nin yarı saydam sürüş destek kutusu var; altındaki harita kutuyu bulandırmasın.
-        drawRect(Brush.horizontalGradient(
-            ((SAFE_END - 60) * u / size.width) to Color.Transparent, ((SAFE_END + 20) * u / size.width) to base.copy(alpha = 0.9f), 1f to base,
-        ))
-        drawRect(Brush.verticalGradient(
-            0f to base.copy(alpha = 0.9f), (SAFE_TOP / 480f) to base.copy(alpha = 0.35f), ((SAFE_TOP + 70) / 480f) to Color.Transparent,
-        ))
-        drawRect(Brush.verticalGradient(
-            ((SAFE_BOTTOM - 50) / 480f) to Color.Transparent, (SAFE_BOTTOM / 480f) to base.copy(alpha = 0.6f), 1f to base,
-        ))
-    }
-}
-
-/** Temanın zemini: kendi kimliği olan temalarda koyu degrade, diğerlerinde düz. */
-private fun backdrop(colors: PanoColors): Brush {
-    val a = colors.accent
-    return when {
-        colors.horizon && a != null -> Brush.verticalGradient(listOf(Color(0xFF0B1020), Color(0xFF1A1830), a.copy(alpha = 0.18f)))
-        colors.panorama -> Brush.verticalGradient(listOf(Color(0xFF02040A), Color(0xFF07101E)))
-        colors.hyper -> Brush.verticalGradient(listOf(Color(0xFF141416), Color(0xFF0A0A0C)))
-        colors.alloy -> Brush.verticalGradient(listOf(Color(0xFF1A0D0E), Color(0xFF0A0607)))
-        colors.titan -> Brush.verticalGradient(listOf(Color(0xFF1A2126), Color(0xFF0E1215)))
-        else -> Brush.verticalGradient(listOf(colors.background, colors.background))
-    }
-}
-
-/**
- * Temaya özgü süs. Üst (y 0–50) ve alt (y 377'den aşağı) BYD bantlarının altında kalanı görünmediği için süsler
- * güvenli alanın kenarlarında: Panoramik'te üstte mavi ışık çizgisi, HyperX'te eğik kırmızı yarık, Gece Ufku'nda ufuk
- * çizgisi, Kızıl Alaşım'da hız bloğunun yanında altın pah, Titan'da altta ölçüm çentikleri. Ufuk / CarPlay / Klasik sade.
- */
-@Composable
-private fun ThemeDecor(colors: PanoColors, accent: Color) {
-    Canvas(Modifier.fillMaxSize()) {
-        val u = size.width / CANVAS_W
+        if (!controls.ready) Box(Modifier.fillMaxSize().background(colors.background))
+        val data = if (sampleSpeed != null) sample(sampleSpeed) else ClusterData(speed, hub.gear, ClusterNav.guideOf(own, other), music?.title, music?.artist)
+        ClusterSkin(theme, data, colors)
+        // OpenStreetMap lisansı gereği veri kaynağı görünür kalmalı.
+        val credit = "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
+        Text(credit, color = Color(0xB3FFFFFF), fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.End,
+            modifier = Modifier.offset((SAFE_END - 268).dp, (frame.bottom - 18).dp).width(260.dp))
+        // Göstergeyi kapatmayan ikaz (tanınmayan kod): her temada aynı yerde, okunur zeminde tek satır.
+        val note = if (liveSpeed) notices.firstOrNull()?.let { if (notices.size > 1) "${it.label} (+${notices.size - 1})" else it.label } else null
         when {
-            colors.panorama -> {
-                val y = (SAFE_TOP - 6) * u
-                drawRect(Brush.horizontalGradient(listOf(Color.Transparent, accent, Color.Transparent)), Offset(0f, y), size.copy(height = 2 * u))
-                drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0.10f), Color.Transparent), startY = y, endY = y + 40 * u),
-                    Offset(0f, y + 2 * u), size.copy(height = 40 * u))
-            }
-            colors.hyper -> {
-                val w = 46 * u; val skew = size.height * 0.40f; val cx = 330 * u
-                val path = Path().apply {
-                    moveTo(cx - w / 2 + skew / 2, 0f); lineTo(cx + w / 2 + skew / 2, 0f)
-                    lineTo(cx + w / 2 - skew / 2, size.height); lineTo(cx - w / 2 - skew / 2, size.height); close()
-                }
-                drawPath(path, Brush.horizontalGradient(listOf(accent.copy(alpha = 0f), accent.copy(alpha = 0.35f), accent.copy(alpha = 0f)), startX = cx - w * 2, endX = cx + w * 2))
-            }
-            colors.horizon -> {
-                val y = (SAFE_BOTTOM + 2) * u
-                drawLine(Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.7f), Color.Transparent)), Offset(0f, y), Offset(size.width, y), 2 * u)
-            }
-            colors.alloy -> {
-                // Hız bloğunun sağında eğik altın pah: üstte ve altta kısa kırık.
-                val x = (MAP_START - 10) * u; val top = (SAFE_TOP + 20) * u; val bottom = (SAFE_BOTTOM - 20) * u; val k = 18 * u
-                val path = Path().apply { moveTo(x - k, top); lineTo(x, top + k); lineTo(x, bottom - k); lineTo(x - k, bottom) }
-                drawPath(path, Brush.verticalGradient(listOf(accent.copy(alpha = 0f), accent.copy(alpha = 0.75f), accent.copy(alpha = 0f)), startY = top, endY = bottom),
-                    style = Stroke(width = 2.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            colors.titan -> {
-                // Alt kenarda ölçüm çentikleri: her 20 birimde kısa, her 100'de uzun.
-                val y = (SAFE_BOTTOM + 2) * u
-                for (x in SAFE_START..SAFE_END step 20) {
-                    val long = x % 100 == 0
-                    drawLine(if (long) accent.copy(alpha = 0.55f) else colors.tertiary.copy(alpha = 0.5f),
-                        Offset(x * u, y), Offset(x * u, y - (if (long) 10 else 5) * u), 1.5f * u)
-                }
-            }
+            sampleSpeed != null -> Tag("Örnek veri", colors.secondary)
+            note != null -> Tag(note, Color(0xFFFFC447))
+            hub.isPreview -> Tag("Önizleme · araç verisi yok", colors.secondary)
         }
     }
 }
 
-@Composable
-private fun SpeedBlock(v: VehicleState, colors: PanoColors, accent: Color, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.Center) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(v.speedKmh?.toString() ?: "—", color = colors.text, fontSize = 128.sp, fontWeight = colors.speedWeight, lineHeight = 128.sp)
-            Text("km/sa", color = colors.secondary, fontSize = 26.sp, modifier = Modifier.padding(start = 10.dp, bottom = 22.dp))
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            Gear.entries.forEach { g ->
-                val on = v.gear == g
-                Text(g.name, fontSize = 34.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    color = if (on) accent else colors.tertiary)
-            }
-        }
-    }
-}
+/** Tasarım önizlemesinin örnek değerleri; araçta kullanılmaz. */
+private fun sample(speed: Int) = ClusterData(speed, Gear.D, ClusterGuide(icon = 3, distance = "350 m", distanceM = 350, road = "Örnek Cadde"), "Örnek Şarkı", "Örnek Sanatçı")
 
-/** Haritanın köşesindeki yön kartı: ok, mesafe, sokak. */
+/** Güvenli alanın hemen üstündeki kısa bilgi satırı (BYD'nin üst bandının altında, simgelerinin solunda). */
 @Composable
-private fun MapGuide(g: ClusterGuide, accent: Color, modifier: Modifier) {
-    Row(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE6000000)).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        ManeuverArrow(g.icon, accent, Modifier.size(64.dp))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(g.distance, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (g.road.isNotBlank()) Text(g.road, color = Color(0xFFB0B0B8), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(260.dp))
-        }
-    }
+private fun Tag(text: String, color: Color) {
+    Text(text, color = color, fontSize = 16.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.offset(SAFE_START.dp, 73.dp).widthIn(max = 480.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xCC000000)).padding(horizontal = 6.dp))
 }
 
 /** AutoNavi manevra kodundan ok (ClusterNav.iconOf ile aynı kodlar). 0 = bilinmiyor, ok çizilmez. */
 @Composable
-private fun ManeuverArrow(code: Int, color: Color, modifier: Modifier) {
+internal fun ManeuverArrow(code: Int, color: Color, modifier: Modifier) {
     val angle = when (code) {
-        2 -> -90f; 3 -> 90f; 4 -> -45f; 5 -> 45f; 6 -> -135f; 7 -> 135f; 9 -> 0f
+        4 -> -45f; 5 -> 45f; 6 -> -135f; 7 -> 135f; 9 -> 0f
         else -> null
     }
     Canvas(modifier) {
@@ -350,6 +196,14 @@ private fun ManeuverArrow(code: Int, color: Color, modifier: Modifier) {
             angle != null -> rotate(angle) {
                 val p = Path().apply { moveTo(s / 2, s * 0.85f); lineTo(s / 2, s * 0.18f) }
                 val head = Path().apply { moveTo(s * 0.28f, s * 0.38f); lineTo(s / 2, s * 0.16f); lineTo(s * 0.72f, s * 0.38f) }
+                drawPath(p, color, style = stroke); drawPath(head, color, style = stroke)
+            }
+            code == 2 || code == 3 -> scale(if (code == 2) -1f else 1f, 1f) { // sola / sağa: alttan gelip kıvrılan ok
+                val p = Path().apply {
+                    moveTo(s * 0.24f, s * 0.88f); lineTo(s * 0.24f, s * 0.54f)
+                    quadraticTo(s * 0.24f, s * 0.34f, s * 0.44f, s * 0.34f); lineTo(s * 0.84f, s * 0.34f)
+                }
+                val head = Path().apply { moveTo(s * 0.64f, s * 0.12f); lineTo(s * 0.86f, s * 0.34f); lineTo(s * 0.64f, s * 0.56f) }
                 drawPath(p, color, style = stroke); drawPath(head, color, style = stroke)
             }
             code == 8 || code == 19 -> { // U dönüşü
