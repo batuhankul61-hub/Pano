@@ -1,0 +1,86 @@
+package app.pano.launcher.cluster
+
+import android.content.Context
+import android.os.Environment
+import android.util.Log
+import app.pano.launcher.media.MediaHub
+import app.pano.launcher.navigation.ClusterGuide
+import app.pano.launcher.navigation.ClusterNav
+import app.pano.launcher.navigation.NavHub
+import app.pano.launcher.navigation.PanoNav
+import app.pano.launcher.settings.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Pano'nun gösterge paketine (BYD'nin gösterge yazılımı üstünde çalışan QML tasarımlarımız) temayı, yönü ve müziği iletir.
+ * Paket `durum.json` dosyasını okur; hızı, vitesi, ikazları araçtan kendisi alır, onlar buradan geçmez.
+ *
+ * Yalnızca [DIR] klasörü varsa çalışır; klasörü paketi araca kuran adım açar, geri dönüş adımı siler. Klasör yoksa ya da
+ * depolama izni verilmemişse (`pm grant ... WRITE_EXTERNAL_STORAGE`) hiçbir şey yazılmaz ve gösterge ekranı eskisi gibi çizilir.
+ * Paket, sayaç 8 sn ilerlemezse yönü, müziği ve haritayı bırakır; Pano kapanınca eski bilgi göstergede kalmaz.
+ */
+object ClusterPackage {
+    private const val TAG = "ClusterPackage"
+    private const val DIR = ".cluster/pano"
+    private const val WRITE_MS = 1_000L
+    private const val IDLE_MS = 15_000L
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var started = false
+    private val _active = MutableStateFlow(false)
+    /** Paket araçta kurulu ve ona yazılabiliyor: gösterge ekranı yalnızca haritayı çizer, gerisini paket. */
+    val active: StateFlow<Boolean> = _active.asStateFlow()
+
+    @Synchronized
+    fun start(context: Context) {
+        if (started) return
+        started = true
+        val app = context.applicationContext
+        Settings.load(app)
+        @Suppress("DEPRECATION")
+        val dir = File(Environment.getExternalStorageDirectory(), DIR)
+        scope.launch {
+            var n = 0
+            while (true) {
+                val ok = dir.isDirectory && runCatching { write(dir, current(++n)) }
+                    .onFailure { if (_active.value || n == 1) Log.w(TAG, "yazılamadı: $it") }.isSuccess
+                if (ok != _active.value) Log.i(TAG, "paket etkin=$ok")
+                _active.value = ok
+                delay(if (ok) WRITE_MS else IDLE_MS)
+            }
+        }
+    }
+
+    private fun current(n: Int): String {
+        val music = MediaHub.state.value?.takeIf { it.isPlaying }
+        return json(
+            n, Settings.state.value.look.name, ClusterMap.status.value.phase == ClusterMap.Phase.Shown,
+            ClusterNav.guideOf(PanoNav.state.value, NavHub.state.value), music?.title, music?.artist,
+        )
+    }
+
+    /** Paket dosyayı her an okuyabilir: önce yanına yazılır, sonra tek adımda yerine geçer. */
+    private fun write(dir: File, text: String) {
+        val tmp = File(dir, "durum.tmp")
+        tmp.writeText(text)
+        check(tmp.renameTo(File(dir, "durum.json"))) { "dosya yerine geçemedi" }
+    }
+
+    internal fun json(n: Int, theme: String, map: Boolean, guide: ClusterGuide?, title: String?, artist: String?): String =
+        JSONObject().apply {
+            put("s", n)
+            put("tema", theme)
+            put("harita", map)
+            if (guide != null) put("yon", JSONObject().put("ok", guide.icon).put("mesafe", guide.distance.take(12)).put("yol", guide.road.take(60)))
+            if (!title.isNullOrBlank()) put("muzik", JSONObject().put("ad", title.take(80)).put("kisi", artist.orEmpty().take(80)))
+        }.toString()
+}
