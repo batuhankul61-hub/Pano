@@ -138,6 +138,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Kullanıcı bildirim erişimini yeni verdiyse müzik takibi burada başlar.
         MediaHub.start(this)
+        // Ana ekran seçiminden dönüldüyse bekleyen güncelleme sürer.
+        app.pano.launcher.update.Updater.onResume(this)
         // Haritanın altındaki adada son kullanılanlar.
         RecentApps.refresh(this)
         // Hava durumu 15 dakikada bir yenilenir; döngü zaten çalışıyorsa bir şey yapmaz.
@@ -191,6 +193,7 @@ fun PanoApp(screen: Screen, onNavigate: (Screen) -> Unit) {
             }
             // Pano Asistan açıkken dock'un üstündeki gösterge.
             app.pano.launcher.assistant.AssistantOverlay()
+            app.pano.launcher.ui.HomeReturnPrompt()
         }
     }
 }

@@ -770,6 +770,8 @@ private fun UpdateSettings() {
             app.pano.launcher.update.Updater.Status.Checking -> "Denetleniyor…"
             app.pano.launcher.update.Updater.Status.UpToDate -> "Güncel"
             is app.pano.launcher.update.Updater.Status.Available -> "Yeni sürüm var: ${s.release.name}"
+            is app.pano.launcher.update.Updater.Status.NeedsHome ->
+                "Pano varsayılan ana ekranken araç güncellemeyi kurmuyor. Açılan listeden aracın kendi ana ekranını seç, sonra Pano'ya dön; güncelleme kendiliğinden sürer."
             is app.pano.launcher.update.Updater.Status.Downloading -> "İndiriliyor… %${(s.progress * 100).toInt()}"
             app.pano.launcher.update.Updater.Status.Installing -> "Yükleniyor… Ekrandaki onayı ver."
             is app.pano.launcher.update.Updater.Status.Failed -> s.message
@@ -785,6 +787,11 @@ private fun UpdateSettings() {
             if (s is app.pano.launcher.update.Updater.Status.Available) {
                 SmallButton("Güncelle", enabled = true, color = Accent.Green) {
                     up.startDownload(context, s.release)
+                }
+            }
+            if (s is app.pano.launcher.update.Updater.Status.NeedsHome) {
+                SmallButton("Ana ekranı seç", enabled = true, color = Accent.Green) {
+                    app.pano.launcher.update.HomeSwitch.openSettings(context)
                 }
             }
             SmallButton(

@@ -54,6 +54,8 @@ object Updater {
         data object Checking : Status
         data object UpToDate : Status
         data class Available(val release: Release) : Status
+        /** Pano varsayılan ana ekran; BYD'de böyleyken kurulmuyor ([HomeSwitch]). Ana ekran araca geçince kendiliğinden sürer. */
+        data class NeedsHome(val release: Release) : Status
         data class Downloading(val release: Release, val progress: Float) : Status
         data object Installing : Status
         data class Failed(val message: String) : Status
@@ -129,6 +131,11 @@ object Updater {
     fun startDownload(context: Context, release: Release) {
         if (job?.isActive == true) return
         val app = context.applicationContext
+        if (HomeSwitch.needed(app)) {
+            Log.i(TAG, "Pano ana ekran; güncellemeden önce aracınki seçilecek")
+            _status.value = Status.NeedsHome(release)
+            return
+        }
         job = scope.launch {
             try {
                 downloadAndInstall(app, release)
@@ -142,6 +149,16 @@ object Updater {
                 if (_status.value is Status.Downloading) _status.value = Status.Failed("İndirme yarıda kaldı. Tekrar dene.")
             }
         }
+    }
+
+    /** Pano öne gelince: ana ekran araca geçtiyse bekleyen güncelleme sürer; güncelleme bittiyse Pano'yu yeniden seçmesi önerilir. */
+    fun onResume(context: Context) {
+        val waiting = _status.value as? Status.NeedsHome
+        if (waiting != null && !HomeSwitch.isPanoHome(context)) {
+            HomeSwitch.remember(context)
+            startDownload(context, waiting.release)
+        }
+        HomeSwitch.refresh(context)
     }
 
     /** APK'yı indirir ve yükleyiciyi başlatır. */
@@ -222,7 +239,11 @@ object Updater {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                     @Suppress("DEPRECATION")
                     val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    Log.i(TAG, "onay ekranı açılıyor")
+                    runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
+                        Log.w(TAG, "onay ekranı: $it")
+                        _status.value = Status.Failed("Yükleme onayı açılamadı. Tekrar dene.")
+                    }
                 }
                 PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "güncellendi")
                 else -> {
