@@ -1,6 +1,9 @@
 package app.pano.launcher.cluster
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Environment
 import android.util.Log
 import app.pano.launcher.media.MediaHub
@@ -25,7 +28,7 @@ import java.io.File
  * Paket `durum.json` dosyasını okur; hızı, vitesi, ikazları araçtan kendisi alır, onlar buradan geçmez.
  *
  * Yalnızca [DIR] klasörü varsa çalışır; klasörü paketi araca kuran adım açar, geri dönüş adımı siler. Klasör yoksa ya da
- * depolama izni verilmemişse (`pm grant ... WRITE_EXTERNAL_STORAGE`) hiçbir şey yazılmaz ve gösterge ekranı eskisi gibi çizilir.
+ * depolama izni yoksa hiçbir şey yazılmaz ve gösterge ekranı eskisi gibi çizilir. İzin [missingPermissions] ile istenir.
  * Paket, sayaç 8 sn ilerlemezse yönü, müziği ve haritayı bırakır; Pano kapanınca eski bilgi göstergede kalmaz.
  */
 object ClusterPackage {
@@ -40,14 +43,31 @@ object ClusterPackage {
     /** Paket araçta kurulu ve ona yazılabiliyor: gösterge ekranı yalnızca haritayı çizer, gerisini paket. */
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
+    private fun dir(): File {
+        @Suppress("DEPRECATION")
+        return File(Environment.getExternalStorageDirectory(), DIR)
+    }
+
+    /**
+     * Paket klasörü varken eksik olan depolama izinleri; klasör yoksa boş (paketi olmayan kullanıcıya sorulmaz).
+     * İkisi birlikte gerekir: 28.12.2026'da araçta yalnız yazma izniyle Pano klasöre yazamadı, okuma izni eklenince yazdı.
+     * Uygulama güncellemesi elle (`pm grant`) verilmiş okuma iznini geri alabildiği için her açılışta yeniden bakılır.
+     */
+    fun missingPermissions(context: Context): List<String> {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) return emptyList()
+        val missing = PERMISSIONS.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        return if (missing.isNotEmpty() && dir().isDirectory) missing else emptyList()
+    }
+
+    private val PERMISSIONS = listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+
     @Synchronized
     fun start(context: Context) {
         if (started) return
         started = true
         val app = context.applicationContext
         Settings.load(app)
-        @Suppress("DEPRECATION")
-        val dir = File(Environment.getExternalStorageDirectory(), DIR)
+        val dir = dir()
         scope.launch {
             var n = 0
             while (true) {

@@ -125,6 +125,19 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) app.pano.launcher.system.BarOverlay.show(this)
     }
 
+    private val storagePermission =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { }
+    private var askedStorage = false
+
+    /** Gösterge paketi kuruluysa ona yazabilmek için; Pano açılışında en çok bir kez sorulur. */
+    private fun askClusterStorage() {
+        if (askedStorage) return
+        val missing = app.pano.launcher.cluster.ClusterPackage.missingPermissions(this)
+        if (missing.isEmpty()) return
+        askedStorage = true
+        storagePermission.launch(missing.toTypedArray())
+    }
+
     private var lastReturnFor = 0L
 
     /** Bizim açtığımız bir uygulamadan dönülüyorsa içerik kısa bir yakınlaşmayla gelir. */
@@ -141,6 +154,7 @@ class MainActivity : ComponentActivity() {
         // Kullanıcı bildirim erişimini yeni verdiyse müzik takibi burada başlar.
         MediaHub.start(this)
         app.pano.launcher.cluster.ClusterPackage.start(this)
+        askClusterStorage()
         // Ana ekran seçiminden dönüldüyse bekleyen güncelleme sürer.
         app.pano.launcher.update.Updater.onResume(this)
         // Haritanın altındaki adada son kullanılanlar.

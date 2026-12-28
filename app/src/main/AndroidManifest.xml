@@ -35,7 +35,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Hızlı ayarlar: Bluetooth ve Wi-Fi durumunu göstermek için (araç Android 10). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- Gösterge paketine tema/yön/müzik yazmak için (/sdcard/.cluster/pano). Kullanıcıya sorulmaz; adb ile verilir (pm grant). -->
+    <!-- Gösterge paketine tema/yön/müzik yazmak için (/sdcard/.cluster/pano). Yalnızca o klasör varsa istenir (ClusterPackage).
+         Okuma izni de gerekli: araçta yalnız yazma izniyle sistem depolamayı kapalı tutuyor (vold "mode default"). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- Sistem çubuklarını tüm uygulamalarda gizlemek için; yalnızca adb ile verilebilir (pm grant) -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
