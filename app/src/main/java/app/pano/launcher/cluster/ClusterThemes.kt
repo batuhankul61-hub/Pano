@@ -56,6 +56,9 @@ internal class ClusterData(val speed: Int?, val gear: Gear?, val guide: ClusterG
 /** Haritada aracın durduğu bölge: [left]–[right] arasının ortası, [bottom]'ın üstü. */
 internal class ClusterFrame(val left: Int, val right: Int = 850, val bottom: Int = 372)
 
+/** Gösterge paketi etkinken araç oku: BYD'nin orta sayfaları ile sağdaki sürüş yardımı penceresinin arasında kalır. */
+internal fun packageFrame(theme: VisualTheme) = ClusterFrame(700, bottom = if (theme == VisualTheme.Alloy) 235 else 372)
+
 internal fun clusterFrame(theme: VisualTheme): ClusterFrame = when (theme) {
     VisualTheme.Ufuk -> ClusterFrame(270)
     VisualTheme.Horizon -> ClusterFrame(330)

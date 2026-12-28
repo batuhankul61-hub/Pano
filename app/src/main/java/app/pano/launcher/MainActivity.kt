@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Kullanıcı bildirim erişimini yeni verdiyse müzik takibi burada başlar.
         MediaHub.start(this)
+        app.pano.launcher.cluster.ClusterPackage.start(this)
         // Ana ekran seçiminden dönüldüyse bekleyen güncelleme sürer.
         app.pano.launcher.update.Updater.onResume(this)
         // Haritanın altındaki adada son kullanılanlar.

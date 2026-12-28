@@ -49,6 +49,8 @@ class ClusterActivity : ComponentActivity() {
         const val EXTRA_THEME = "tema"
         /** Yalnızca `onizleme` ile: örnek hız (bu değer), vites ve yön; ekranda "Örnek veri" yazar. */
         const val EXTRA_SAMPLE = "ornek"
+        /** Yalnızca `onizleme` ile: gösterge paketi kuruluymuş gibi yalnız haritayı göster. */
+        const val EXTRA_PACKAGE = "paket"
         private const val DEFAULT_SECONDS = 15
         private const val MAX_SECONDS = 120
     }
@@ -84,15 +86,17 @@ class ClusterActivity : ComponentActivity() {
         VehicleHub.start(this)
         MediaHub.start(this)
         PanoNav.init(this)
+        ClusterPackage.start(this)
 
         val grid = intent.getBooleanExtra(EXTRA_GRID, false)
         val other = if (preview) VisualTheme.entries.find { it.name == intent.getStringExtra(EXTRA_THEME) } else null
         val sample = intent.getIntExtra(EXTRA_SAMPLE, -1).takeIf { preview && session == null && displayId == Display.DEFAULT_DISPLAY && it >= 0 }
+        val mapOnly = preview && intent.getBooleanExtra(EXTRA_PACKAGE, false)
         if (preview) WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         setContent {
             // Tema Pano'da değişince gösterge de anında değişir.
             val style = Settings.state.value.let { if (other != null) it.copy(look = other) else it }
-            PanoTheme(style) { ProvideMapHolder { ClusterScreen(grid, liveSpeed = session != null, sampleSpeed = sample) } }
+            PanoTheme(style) { ProvideMapHolder { ClusterScreen(grid, liveSpeed = session != null, sampleSpeed = sample, previewPackage = mapOnly) } }
         }
     }
 

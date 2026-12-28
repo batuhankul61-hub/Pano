@@ -79,7 +79,7 @@ private const val SAFE_BOTTOM = 372
  * Renkler seçili temadan ([LocalPano]); bilinmeyen değer "—" olarak kalır, uydurulmaz.
  */
 @Composable
-fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed: Int? = null) {
+fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed: Int? = null, previewPackage: Boolean = false) {
     // Gösterge her zaman gece görünümünde: gündüz hâli olan temalarda (Ufuk, CarPlay, Klasik) BYD'nin koyu katmanları
     // açık zeminde yamalı duruyordu.
     val colors = LocalPano.current.let { if (it.isDark) it else DarkPano }
@@ -91,7 +91,7 @@ fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed
             LocalPano provides colors,
             LocalTextStyle provides LocalTextStyle.current.copy(color = colors.text),
         ) {
-            ClusterCanvas(colors, liveSpeed, sampleSpeed)
+            ClusterCanvas(colors, liveSpeed, sampleSpeed, previewPackage)
             if (grid) CalibrationGrid()
         }
     }
@@ -128,7 +128,7 @@ private fun CalibrationGrid() {
 }
 
 @Composable
-private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: Int?) {
+private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: Int?, previewPackage: Boolean) {
     val hub by VehicleHub.state.collectAsState()
     val busSpeed by ClusterMap.speed.collectAsState()
     val speed = if (liveSpeed) busSpeed else hub.speedKmh
@@ -137,7 +137,10 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: I
     val other by NavHub.state.collectAsState()
     val music by MediaHub.state.collectAsState()
     val theme = LocalStyle.current.look
-    val frame = clusterFrame(theme)
+    // Paket kuruluysa temayı BYD'nin gösterge yazılımı çizer; burada yalnızca altındaki harita kalır.
+    val packaged by ClusterPackage.active.collectAsState()
+    val mapOnly = previewPackage || (liveSpeed && packaged)
+    val frame = if (mapOnly) packageFrame(theme) else clusterFrame(theme)
     val context = LocalContext.current
     val granted = remember { hasLocationPermission(context) }
     val controls = rememberMapControls()
@@ -158,14 +161,14 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: I
         // Stil gelene kadar harita açık renk boş zemin; göstergede parlamasın.
         if (!controls.ready) Box(Modifier.fillMaxSize().background(colors.background))
         val data = if (sampleSpeed != null) sample(sampleSpeed) else ClusterData(speed, hub.gear, ClusterNav.guideOf(own, other), music?.title, music?.artist)
-        ClusterSkin(theme, data, colors)
+        if (!mapOnly) ClusterSkin(theme, data, colors)
         // OpenStreetMap lisansı gereği veri kaynağı görünür kalmalı.
         val credit = "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
         Text(credit, color = Color(0xB3FFFFFF), fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.End,
             modifier = Modifier.offset((SAFE_END - 268).dp, (frame.bottom - 18).dp).width(260.dp))
         // Göstergeyi kapatmayan ikaz (tanınmayan kod): her temada aynı yerde, okunur zeminde tek satır.
         val note = if (liveSpeed) notices.firstOrNull()?.let { if (notices.size > 1) "${it.label} (+${notices.size - 1})" else it.label } else null
-        when {
+        if (!mapOnly) when {
             sampleSpeed != null -> Tag("Örnek veri", colors.secondary)
             note != null -> Tag(note, Color(0xFFFFC447))
             hub.isPreview -> Tag("Önizleme · araç verisi yok", colors.secondary)
