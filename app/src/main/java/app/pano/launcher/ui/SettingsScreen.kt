@@ -61,6 +61,7 @@ import app.pano.launcher.Launch
 import app.pano.launcher.assistant.PanoAssistant
 import app.pano.launcher.assistant.AssistantKey
 import app.pano.launcher.media.MediaHub
+import app.pano.launcher.cluster.CLUSTER_ZOOM_MAX
 import app.pano.launcher.cluster.ClusterMap
 import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.settings.LocalStyle
@@ -285,6 +286,8 @@ private fun CarSection() {
     }
     Group("Sürücü göstergesi") {
         ClusterMapSetting()
+        Divider()
+        ClusterZoomSetting()
         Divider()
         ClusterGuidanceSetting()
     }
@@ -575,6 +578,32 @@ private fun ClusterMapSetting() {
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
     ) { on -> if (on) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
+}
+
+/** Yalnızca göstergedeki haritanın yakınlığı; ana ekrandaki haritanın kendi +/− düğmeleri var. Harita göstergedeyken hemen uygulanır. */
+@Composable
+private fun ClusterZoomSetting() {
+    val colors = LocalPano.current
+    val steps = LocalStyle.current.clusterZoom
+    fun change(by: Int) = Settings.update { it.copy(clusterZoom = (it.clusterZoom + by).coerceIn(-CLUSTER_ZOOM_MAX, CLUSTER_ZOOM_MAX)) }
+    @Composable
+    fun Button(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, by: Int) {
+        val usable = steps + by in -CLUSTER_ZOOM_MAX..CLUSTER_ZOOM_MAX
+        RoundIconButton(icon, label, { change(by) }, colors.hairline, if (usable) colors.text else colors.tertiary, size = 60.dp)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Göstergedeki harita yakınlığı", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text("Yalnızca göstergedeki harita. Hızlanınca harita yine biraz uzaklaşır.", color = colors.secondary, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
+        }
+        Button(PanoIcons.Minus, "Göstergedeki haritayı küçült", -1)
+        Text(
+            if (steps == 0) "Normal" else if (steps > 0) "+$steps" else "−${-steps}",
+            color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.width(92.dp),
+        )
+        Button(PanoIcons.Plus, "Göstergedeki haritayı büyüt", 1)
+    }
 }
 
 /** Araçta denenmemiş seçenekler. Vites ya da park koşulu bilerek yok. */

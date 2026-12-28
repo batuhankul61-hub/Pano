@@ -94,6 +94,8 @@ data class StyleSettings(
     val vehicleCommands: Boolean = false,
     /** Navigasyon yönü sürücü göstergesine gönderilsin mi (`navigation/ClusterNav.kt`). Araçta denenmedi; varsayılan kapalı. */
     val clusterGuidance: Boolean = false,
+    /** Yalnızca göstergedeki haritanın yakınlığı: hıza göre seçilen yakınlığa eklenen yarım kademeler, -4…4 (`cluster/ClusterScreen.kt`). */
+    val clusterZoom: Int = 0,
     /** Araçta denenmemiş seçenekleri gösterir (Ayarlar › Araç). */
     val developerMode: Boolean = false,
     val theme: ThemeMode = ThemeMode.Auto,
@@ -133,6 +135,7 @@ object Settings {
             drivingLock = p.getBoolean("drivingLock", d.drivingLock),
             vehicleCommands = p.getBoolean("vehicleCommands", d.vehicleCommands),
             clusterGuidance = p.getBoolean("clusterGuidance", d.clusterGuidance),
+            clusterZoom = p.getInt("clusterZoom", d.clusterZoom),
             developerMode = p.getBoolean("developerMode", d.developerMode),
             theme = enumOr(p.getString("theme", null), d.theme),
             look = enumOr(p.getString(THEME, null), VisualTheme.fromLegacy(p.getString("layout", null), p.getString("look", null)) ?: d.look),
@@ -153,6 +156,7 @@ object Settings {
             ?.putBoolean("drivingLock", s.drivingLock)
             ?.putBoolean("vehicleCommands", s.vehicleCommands)
             ?.putBoolean("clusterGuidance", s.clusterGuidance)
+            ?.putInt("clusterZoom", s.clusterZoom)
             ?.putBoolean("developerMode", s.developerMode)
             ?.putString("theme", s.theme.name)
             ?.putString(THEME, s.look.name)

@@ -56,6 +56,14 @@ class ClusterMapTest {
         assertNotNull(ClusterMap.blocker(speedLost = false, warningsReadable = null, warning = null))
     }
 
+    @Test fun `gösterge yakınlığı ayarı hıza göre yakınlığa eklenir`() {
+        assertEquals(17.0, clusterZoom(0, 0), 0.0)
+        assertEquals(15.0, clusterZoom(110, 0), 0.0)
+        assertEquals("aynı fark her hızda", 1.0, clusterZoom(110, 2) - clusterZoom(110, 0), 0.0)
+        assertEquals("sınır dışı kayıt", clusterZoom(50, 4), clusterZoom(50, 99), 0.0)
+        for (s in listOf(null, 0, 45, 75, 130)) for (z in -4..4) assertTrue(clusterZoom(s, z) in 13.0..19.0)
+    }
+
     @Test fun `uygun olmayan cihazda başlamaz`() {
         assertNull(ClusterMap.unsupported("sdk=29\nService AutoContainer: found"))
         assertNotNull(ClusterMap.unsupported("sdk=33\nService AutoContainer: found"))

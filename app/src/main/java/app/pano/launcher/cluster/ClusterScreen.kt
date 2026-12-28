@@ -49,6 +49,7 @@ import app.pano.launcher.navigation.ClusterGuide
 import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.navigation.NavHub
 import app.pano.launcher.navigation.PanoNav
+import app.pano.launcher.settings.Settings
 import app.pano.launcher.ui.LiveMap
 import app.pano.launcher.ui.hasLocationPermission
 import app.pano.launcher.ui.rememberMapControls
@@ -137,6 +138,21 @@ private fun CalibrationGrid() {
     }
 }
 
+/** Göstergedeki yakınlık ayarının sınırı (yarım kademe). */
+internal const val CLUSTER_ZOOM_MAX = 4
+
+/** Hıza göre yakınlık (yavaşta yakın, hızlıyken daha uzağı gösterir) + kullanıcının ayarı ([steps] yarım kademe). */
+internal fun clusterZoom(speedKmh: Int?, steps: Int): Double {
+    val base = when {
+        speedKmh == null -> 16.6
+        speedKmh < 30 -> 17.0
+        speedKmh < 60 -> 16.6
+        speedKmh < 90 -> 15.8
+        else -> 15.0
+    }
+    return base + steps.coerceIn(-CLUSTER_ZOOM_MAX, CLUSTER_ZOOM_MAX) * 0.5
+}
+
 /** Haritanın görünür kısmının sol kenarı (hız bloğunun sağı); araç bununla [SAFE_END] arasının ortasında durur. */
 private const val MAP_START = 350
 
@@ -164,12 +180,15 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean) {
             bottomInset = (480 - SAFE_BOTTOM) / 480f, endInset = (CANVAS_W - SAFE_END) / CANVAS_W,
             horizon = true, startInset = MAP_START / CANVAS_W, puckScale = 0.35f, cityFallback = true,
         )
-        // Hıza göre yakınlık: yavaşta yakın, hızlıyken daha uzağı göster.
-        val zoom = when (val s = vehicle.speedKmh) {
-            null -> 16.6
-            else -> if (s < 30) 17.0 else if (s < 60) 16.6 else if (s < 90) 15.8 else 15.0
+        val zoom = clusterZoom(vehicle.speedKmh, Settings.state.value.clusterZoom)
+        // Navigasyon aşaması ya da rota değişince kamera kendi sabit yakınlığına dönüyor; istenen yakınlık yeniden uygulanır
+        // (zaten oradaysa bir şey yapmaz).
+        LaunchedEffect(zoom, controls.hasLocation) {
+            while (true) {
+                controls.setTrackingZoom(zoom)
+                delay(2_000)
+            }
         }
-        LaunchedEffect(zoom, controls.hasLocation) { controls.setTrackingZoom(zoom) }
         // Stil gelene kadar harita açık renk boş zemin; göstergede parlamasın.
         if (!controls.ready) Box(Modifier.fillMaxSize().background(base))
         EdgeFade(base)
