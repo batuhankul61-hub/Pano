@@ -55,6 +55,19 @@ class ClusterMapTest {
         assertNotNull(ClusterMap.unsupported(""))
     }
 
+    @Test fun `gösterge ekranı araçtan bulunur`() {
+        val main = "    mBaseDisplayInfo=DisplayInfo{\"Yerleşik Ekran, displayId 0\", uniqueId \"local:1\", app 1280 x 720, real 1280 x 720"
+        fun virtual(id: Int, size: String, owner: String = "") =
+            "    mBaseDisplayInfo=DisplayInfo{\"x, displayId $id\", uniqueId \"virtual:x\", app $size, real $size$owner"
+        val byd = ", owner com.xdja.containerservice (uid 1000)"
+        assertNull("araç yeni açıldı", ClusterMap.gaugeDisplay(main))
+        assertNull(ClusterMap.gaugeDisplay(""))
+        assertEquals(1, ClusterMap.gaugeDisplay("$main\n${virtual(1, "1280 x 480")}"))
+        assertNull("başka uygulamanın ekranı", ClusterMap.gaugeDisplay("$main\n${virtual(1, "720 x 1280")}"))
+        assertEquals(3, ClusterMap.gaugeDisplay("$main\n${virtual(2, "1280 x 480")}\n${virtual(3, "1920 x 720", byd)}"))
+        assertTrue("--display 3 " in ClusterMap.open("t", 3))
+    }
+
     @Test fun `hizmet yanıtı`() {
         val ok = "Result: Parcel(00000000 00000001   '........')"
         assertTrue(ClusterMap.accepted("bekci=var\n$ok", 1))

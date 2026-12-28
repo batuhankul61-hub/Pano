@@ -31,7 +31,9 @@ import java.net.ConnectException
  * ([BydWarnings]) aracın göstergesi kendiliğinden geri gelir. Araçtan hiç hız okunmadan göstergeye geçilmez.
  *
  * Göstergeyi değiştiren çağrı uygulamalara kapalı olduğu için komutlar cihazın kendi ADB kabuğundan gider ([AdbShell]).
- * Sıra `scripts/gosterge-dene.sh` ile aynı: önce bekçi, sonra Pano ekranı, sonra 16 → 3 sn → 35; dönüşte 18 → 1 sn → 0,
+ * Göstergenin sanal ekranını BYD (`com.xdja.containerservice`) ancak gösterge harita kipine geçince oluşturur; araç yeniden
+ * başladıktan sonra yoktur, numarası da sabit değildir ([gaugeDisplay]). Sıra: önce bekçi; ekran varsa Pano ekranı, sonra
+ * 16 → 3 sn → 35; ekran yoksa 16 → 3 sn → 35 → ekran oluşunca Pano ekranı (açılmazsa hemen geri dönüş). Dönüşte 18 → 1 sn → 0,
  * en son Pano ekranı kapanır (göstergede donuk kare kalmasın). Bu dört komut ([CODES]) ve geliştirici
  * modundaki gizleme komutları ([Overlay]) dışında komut gönderilmez.
  *
@@ -62,8 +64,9 @@ object ClusterMap {
     internal const val SHOWN_MISSES = 3
     /** Araç hızı bundan uzun okunamazsa gösterge araca geri verilir. */
     internal const val SPEED_LOST_MS = 3_000L
-    /** BYD'nin gösterge sanal ekranı (araçta 26.12.2026'da denendi). */
-    private const val DISPLAY = 1
+    /** Gösterge harita kipindeyken sanal ekranın oluşması ve Pano'nun orada açılması için en uzun süreler; aşılırsa geri dönülür. */
+    private const val DISPLAY_MS = 5_000L
+    private const val SCREEN_MS = 5_000L
     private const val CHECK_MS = 500L
     private const val BEAT_MS = 1_000L
     private const val SHOWN_BEAT_MS = 500L
@@ -199,15 +202,25 @@ object ClusterMap {
             if (!alive(sh(guard(token, Process.myPid())))) throw Stop("Geri getirme görevi kurulamadı; göstergeye dokunulmadı.")
             _status.value = Status(Phase.Opening)
             beat()
-            sh(open(token), 7_000)
-            if (!hold(8_000) { activity != null }) throw Stop("Harita ekranı açılamadı; göstergeye dokunulmadı.")
-            hold(3_000) // harita yüklensin
+            val existing = gaugeDisplay(sh(DISPLAYS))
+            Log.i(TAG, "gösterge ekranı: ${existing ?: "yok, araçtan istenecek"}")
+            if (existing != null) {
+                openScreen(existing)
+                if (!hold(8_000) { activity != null }) throw Stop("Harita ekranı açılamadı; göstergeye dokunulmadı.")
+                hold(3_000) // harita yüklensin
+            }
             requireSafe()
             switched = true
             change(WAIT)
-            hold(3_000)
+            // Pano ekranı henüz yoksa eksikliği oturumu bitirmesin.
+            if (existing != null) hold(3_000) else hold(3_000) { false }
             requireSafe()
             change(SHOW)
+            if (existing == null) {
+                val created = awaitDisplay() ?: throw Stop("Araç gösterge ekranını oluşturmadı; aracın göstergesi geri geldi")
+                openScreen(created)
+                if (!hold(SCREEN_MS) { activity != null }) throw Stop("Harita ekranı açılamadı; aracın göstergesi geri geldi")
+            }
             shown = true
             beat()
             _status.value = shownStatus()
@@ -261,6 +274,20 @@ object ClusterMap {
             val left = end?.let { it - SystemClock.elapsedRealtime() } ?: CHECK_MS
             if (left <= 0) return false
             delay(minOf(CHECK_MS, left))
+        }
+    }
+
+    private suspend fun openScreen(display: Int) {
+        Log.i(TAG, "ekran $display açılıyor: ${sh(open(token, display), 7_000)}")
+    }
+
+    /** Gösterge harita kipine geçince BYD'nin oluşturduğu ekranı bekler; [DISPLAY_MS] içinde gelmezse null. */
+    private suspend fun awaitDisplay(): Int? {
+        val end = SystemClock.elapsedRealtime() + DISPLAY_MS
+        while (true) {
+            gaugeDisplay(sh(DISPLAYS))?.let { return it }
+            if (SystemClock.elapsedRealtime() >= end) return null
+            hold(300) { false }
         }
     }
 
@@ -380,8 +407,20 @@ object ClusterMap {
     /** Geri açma komutlarını bekçinin çalıştıracağı dosyaya yazar. */
     internal fun remember(token: String, overlays: Collection<Overlay>) = "echo '${reopen(overlays)}' > ${file(token)}.gizli"
 
-    internal fun open(token: String) =
-        "am start --display $DISPLAY -n app.pano.launcher/.cluster.ClusterActivity --es ${ClusterActivity.EXTRA_SESSION} $token"
+    internal const val DISPLAYS = "dumpsys display | grep mBaseDisplayInfo="
+
+    /** [DISPLAYS] çıktısındaki gösterge ekranının numarası: BYD hizmetinin sanal ekranı, sahibi yazmıyorsa 1280×480 olan. Yoksa null. */
+    internal fun gaugeDisplay(output: String): Int? {
+        val screens = output.lines().mapNotNull { line ->
+            val id = Regex("""displayId (\d+)""").find(line)?.groupValues?.get(1)?.toIntOrNull()
+            if (id == null || id == 0) null else id to line
+        }
+        return (screens.firstOrNull { "owner com.xdja.containerservice" in it.second }
+            ?: screens.firstOrNull { "real 1280 x 480" in it.second })?.first
+    }
+
+    internal fun open(token: String, display: Int) =
+        "am start --display $display -n app.pano.launcher/.cluster.ClusterActivity --es ${ClusterActivity.EXTRA_SESSION} $token"
 
     private fun file(token: String) = "/data/local/tmp/pano_gosterge_$token"
 
