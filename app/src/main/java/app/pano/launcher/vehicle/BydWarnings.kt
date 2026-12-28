@@ -10,11 +10,20 @@ import android.util.Log
  *    ECO ışığında doğrulandı ([BydDrive.mode]), ikaz ışıklarında HENÜZ GÖRÜLMEDİ.
  *  - `getMalfunctionInfo` / `getMalfunctionInfo2`'nin okuduğu arıza sinyalleri: 1 = arıza var, 0 = yok
  *    (BYDAutoInstrumentDevice; araçta doğrulanmadı).
- * Başka her değer "bilinmiyor" sayılır; uyarı uydurulmaz. Sesli uyarı (`INSTRUMENT_ALARM_BUZZLE_STATE`) bilerek yok:
+ * Başka dolu değerler tanınmayan koddur: göstergeyi kapatmaz, yalnızca ekrana yazılır ([Reading.notices]).
+ *
+ * `LOW_POWER_BATTERY_WARN_LIGHT` bilerek [LAMPS] dışında: v155'te araç %100 doluyken "yanık" okunup haritayı kapatıyordu.
+ * Batarya düşük uyarısı gerçek şarj yüzdesine ([LOW_SOC]) bağlıdır.
+ * Sesli uyarı (`INSTRUMENT_ALARM_BUZZLE_STATE`) bilerek yok:
  * geri vites / park sensörü sesinde de açılıyor olabilir.
  */
 internal object BydWarnings {
     private const val TAG = "BydWarnings"
+
+    /** Şarj yüzdesi bunun altında ya da buna eşitse "Batarya düşük". */
+    internal const val LOW_SOC = 10
+    internal const val SOC_FIELD = "STATISTIC_SOC_BATTERY_PERCENTAGE"
+    internal const val LOW_BATTERY_LAMP = "INSTRUMENT_2IN1_FAULT_LOW_POWER_BATTERY_WARN_LIGHT"
 
     /** `INSTRUMENT_2IN1_FAULT_` sonrası → ad. */
     internal val LAMPS = linkedMapOf(
@@ -27,7 +36,6 @@ internal object BydWarnings {
         "POWER_SYS_FAILURE_WARN_LIGHT" to "Güç sistemi",
         "POWER_BAT_FAILURE_WARN_LIGHT" to "Batarya arızası",
         "POWER_BATTERY_HEAT_WARN_LIGHT" to "Batarya sıcaklığı",
-        "LOW_POWER_BATTERY_WARN_LIGHT" to "Batarya düşük",
         "PRESSURE_SUPPLY_SYS_FAILURE_WARN_LIGHT" to "Alçak gerilim beslemesi",
         "COOLANT_TEMP_HIGH_WARN_LIGHT" to "Soğutma suyu sıcaklığı",
         "TYRE_PRESSURE_SYS_FAILURE_WARN_LIGHT" to "Lastik basıncı",
@@ -70,8 +78,17 @@ internal object BydWarnings {
         "B_M_COOLANT_LEVEL_LOW" to "Soğutma suyu düşük",
     )
 
-    /** [names] yanan uyarılar; [readable] false ise araç hiçbir ikaz sinyalini vermiyor (uyarı yok demek DEĞİL). */
-    data class Reading(val names: List<String>, val readable: Boolean)
+    /** Tek ikaz: [label] ekrana, [field] ve [raw] (tetikleyen sinyal ve ham kodu) teşhise. */
+    data class Signal(val label: String, val field: String, val raw: Int? = null) {
+        /** Ayar satırı ve log için: hangi sinyal, hangi kod. */
+        val detail: String get() = if (raw == null) label else "$label [${this.field}=$raw]"
+    }
+
+    /**
+     * [critical] göstergeyi araca geri verdirir; [notices] yalnızca ekranda yazar (tanınmayan kod, doğrulanamayan batarya
+     * ışığı). [readable] false ise araç hiçbir ikaz sinyalini vermiyor (uyarı yok demek DEĞİL).
+     */
+    data class Reading(val critical: List<Signal>, val notices: List<Signal>, val readable: Boolean)
 
     internal fun lampOn(raw: Int?): Boolean? = when (raw?.takeIf { it >= 0 }?.and(0x3)) {
         1 -> true
@@ -85,36 +102,69 @@ internal object BydWarnings {
         else -> null
     }
 
+    /** Anlamı bilinmeyen ama dolu bir kod mu: 0, eksi ve tüm bitleri 1 olan değerler (3, 255…) "veri yok" işaretidir. */
+    internal fun unknownCode(raw: Int?): Boolean = raw != null && raw > 0 && (raw and (raw + 1)) != 0
+
     /** Kapı, bagaj ve kaput yalnızca P dışında uyarıdır (P'de binip inmek göstergeyi kapatmasın). */
     internal fun openWarnings(openings: Openings?, gear: Gear?): List<String> =
         if (gear == null || gear == Gear.P) emptyList()
         else openings?.open.orEmpty().filter { it.isMajor }.map { "${it.label} açık" }
 
-    @Volatile private var lastLog: String? = null
-
-    /** Engelleyici; ana iş parçacığında çağırma. */
-    fun read(): Reading {
-        val raw = StringBuilder()
+    /** Işık ve arıza sinyallerini ayırır. [soc] gerçek şarj yüzdesi (0 ve null = bilinmiyor), [read] sinyalin ham değeri. */
+    internal fun judge(soc: Int?, read: (String) -> Int?): Reading {
         var readable = false
-        val names = LinkedHashSet<String>()
+        val critical = ArrayList<Signal>()
+        val notices = ArrayList<Signal>()
         fun scan(prefix: String, signals: Map<String, String>, decode: (Int?) -> Boolean?) {
-            for ((field, label) in signals) {
-                val value = BydBus.readInt("Instrument", prefix + field)
-                val on = decode(value) ?: continue
-                readable = true
-                if (on) { names += label; raw.append(prefix).append(field).append('=').append(value).append(' ') }
+            for ((name, label) in signals) {
+                val field = prefix + name
+                val raw = read(field)
+                val on = decode(raw)
+                if (on != null) readable = true
+                when {
+                    on == true -> critical += Signal(label, field, raw)
+                    on == null && unknownCode(raw) -> notices += Signal("Tanınmayan ikaz kodu: $label", field, raw)
+                }
             }
         }
         scan("INSTRUMENT_2IN1_FAULT_", LAMPS, ::lampOn)
         scan("INSTRUMENT_", FAULTS, ::faultOn)
-        runCatching { BydSignals.tyreAlerts() }.getOrNull()?.let { t ->
-            t.all.forEach { names += it.label }
-            if (t.systemFault) names += "Lastik basıncı sistemi"
+        // Batarya düşük kararını yalnızca gerçek yüzde verir; ışık, yüzde okunamıyorsa ekrana yazılır.
+        val percent = soc?.takeIf { it in 1..100 }
+        if (percent != null) {
+            if (percent <= LOW_SOC) critical += Signal("Batarya düşük", SOC_FIELD, percent)
+        } else {
+            val raw = read(LOW_BATTERY_LAMP)
+            if (lampOn(raw) == true) notices += Signal("Batarya düşük ışığı (yüzde okunamıyor)", LOW_BATTERY_LAMP, raw)
         }
-        names += openWarnings(runCatching { BydSignals.openings() }.getOrNull(), runCatching { BydSignals.gear() }.getOrNull())
-        // Yanan sinyalin adı araçta teşhis için; yalnızca değişince yazılır.
-        val line = "okunuyor=$readable uyarı=$names $raw"
+        return Reading(critical, notices, readable)
+    }
+
+    /** Art arda iki okumada da bulunan ikazlar: tek seferlik bozuk okuma ya da değişen kod gürültüsü sayılmaz. */
+    internal fun confirmed(previous: List<Signal>, current: List<Signal>): List<Signal> {
+        val seen = previous.mapTo(HashSet()) { it.field }
+        return current.filter { it.field in seen }
+    }
+
+    @Volatile private var lastLog: String? = null
+
+    /** Engelleyici; ana iş parçacığında çağırma. */
+    fun read(): Reading {
+        val soc = runCatching { BydSignals.batteryPercent() }.getOrNull()
+        val signals = judge(soc) { BydBus.readInt("Instrument", it) }
+        val critical = signals.critical.toMutableList()
+        runCatching { BydSignals.tyreAlerts() }.getOrNull()?.let { t ->
+            t.all.forEach { critical += Signal(it.label, "TYRE:${it.label}") }
+            if (t.systemFault) critical += Signal("Lastik basıncı sistemi", "TYRE_SYSTEM_STATE", 3)
+        }
+        openWarnings(runCatching { BydSignals.openings() }.getOrNull(), runCatching { BydSignals.gear() }.getOrNull())
+            .forEach { critical += Signal(it, "OPEN:$it") }
+        // Tetikleyen sinyal ve kod araçta teşhis için; yalnızca değişince yazılır. Batarya ışığı ve 12V akü seviyesi
+        // (1 = düşük, 2 = normal) hep yazılır: ışığın gerçek anlamı buradan çıkarılacak.
+        val line = "okunuyor=${signals.readable} kapatan=${critical.map { it.detail }} yalnızcaEkran=${signals.notices.map { it.detail }} " +
+            "şarj=$soc bataryaIşığı=${BydBus.readInt("Instrument", LOW_BATTERY_LAMP)} " +
+            "akü12V=${BydBus.readInt("Bodywork", "BODYWORK_BATTERY_VOLTAGE_LEVEL")}"
         if (line != lastLog) { lastLog = line; Log.i(TAG, line) }
-        return Reading(names.toList(), readable)
+        return Reading(critical, signals.notices, signals.readable)
     }
 }

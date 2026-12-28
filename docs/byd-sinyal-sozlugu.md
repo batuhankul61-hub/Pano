@@ -220,6 +220,8 @@ yine protokole göre çözülür, yansımayla okunur.
 - **İkaz ışıkları — Instrument (1007), `vehicle/BydWarnings.kt`:** `INSTRUMENT_2IN1_FAULT_*` (en düşük iki bit 1 = yanık,
   2 = sönük; araçta yalnızca ECO ışığında doğrulandı) ve `getMalfunctionInfo`'nun okuduğu `INSTRUMENT_*_BREAKDOWN` /
   `INSTRUMENT_B_M_*` (1 = arıza, 0 = yok). Atto 2'nin bunları yayınladığı **doğrulanmadı**; logcat `BydWarnings`.
+  `…_LOW_POWER_BATTERY_WARN_LIGHT` araçta %100 şarjda "yanık" okundu (v155): ölçeği ya da anlamı farklı, kullanılmıyor;
+  batarya düşük kararı `STATISTIC_SOC_BATTERY_PERCENTAGE` ile verilir.
 - **Gövde ek:** `BODYWORK_BATTERY_VOLTAGE_LEVEL` (12V akü: 1=düşük, 2=normal),
   `BODYWORK_AUTO_VIN` (VIN), `BODYWORK_ALARM_STATE`.
 

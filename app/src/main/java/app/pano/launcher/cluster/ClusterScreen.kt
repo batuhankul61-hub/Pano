@@ -145,6 +145,7 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean) {
     val hub by VehicleHub.state.collectAsState()
     val busSpeed by ClusterMap.speed.collectAsState()
     val vehicle = if (liveSpeed) hub.copy(speedKmh = busSpeed) else hub
+    val notices by ClusterMap.notices.collectAsState()
     val own by PanoNav.state.collectAsState()
     val other by NavHub.state.collectAsState()
     val music by MediaHub.state.collectAsState()
@@ -178,6 +179,12 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean) {
         // menzil ve batarya BYD'nin alt çubuğunda zaten var, burada tekrarlanmaz.
         Box(Modifier.fillMaxSize().padding(start = SAFE_START.dp, top = SAFE_TOP.dp, end = (CANVAS_W - SAFE_END).dp, bottom = (480 - SAFE_BOTTOM).dp)) {
             SpeedBlock(vehicle, colors, accent, Modifier.align(Alignment.CenterStart).width(290.dp))
+            // Göstergeyi kapatmayan ikaz (tanınmayan kod): hız bloğunun altında tek satır.
+            if (liveSpeed) notices.firstOrNull()?.let { n ->
+                Text(if (notices.size > 1) "${n.label} (+${notices.size - 1})" else n.label, color = Color(0xFFFFC447), fontSize = 18.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).width(480.dp))
+            }
             Box(Modifier.fillMaxSize().padding(start = (MAP_START - SAFE_START).dp)) {
                 // Araç haritanın alt ortasında; yön kartı da şarkı da sol üstte, onu örtmez.
                 if (guide != null) {

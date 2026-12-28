@@ -19,6 +19,45 @@ class BydWarningsTest {
         for (raw in listOf(2, 255, -1, null)) assertNull("$raw", BydWarnings.faultOn(raw))
     }
 
+    private val lamp = "INSTRUMENT_2IN1_FAULT_"
+
+    @Test fun `batarya düşük kararını ışık değil şarj yüzdesi verir`() {
+        val lit = { f: String -> if (f == BydWarnings.LOW_BATTERY_LAMP) 1 else null }
+        val full = BydWarnings.judge(100, lit)
+        assertTrue(full.critical.isEmpty())
+        assertTrue(full.notices.isEmpty())
+        assertEquals(listOf("Batarya düşük"), BydWarnings.judge(10) { null }.critical.map { it.label })
+        assertTrue(BydWarnings.judge(11) { null }.critical.isEmpty())
+        for (soc in listOf(null, 0)) {
+            val r = BydWarnings.judge(soc, lit)
+            assertTrue("yüzde yoksa yalnızca ekranda", r.critical.isEmpty())
+            assertEquals(listOf(BydWarnings.LOW_BATTERY_LAMP), r.notices.map { it.field })
+        }
+    }
+
+    @Test fun `fren ve arıza göstergeyi geri verir, kodu yazar`() {
+        val r = BydWarnings.judge(100) {
+            when (it) { "${lamp}BRAKE_SYS_FAILURE_WARN_LIGHT" -> 1; "INSTRUMENT_BATTERY_BREAKDOWN" -> 1; else -> null }
+        }
+        assertEquals(listOf("Fren sistemi", "Batarya arızası"), r.critical.map { it.label })
+        assertEquals("Fren sistemi [${lamp}BRAKE_SYS_FAILURE_WARN_LIGHT=1]", r.critical.first().detail)
+        assertTrue(r.readable)
+    }
+
+    @Test fun `tanınmayan kod yalnızca ekranda`() {
+        val r = BydWarnings.judge(100) { if (it == "INSTRUMENT_SRS_BREAKDOWN") 2 else 255 }
+        assertTrue(r.critical.isEmpty())
+        assertEquals(listOf("INSTRUMENT_SRS_BREAKDOWN"), r.notices.map { it.field })
+        for (raw in listOf(null, -1, 0, 3, 255, 65535, Int.MAX_VALUE)) assertEquals("$raw", false, BydWarnings.unknownCode(raw))
+    }
+
+    @Test fun `ikaz iki okumada da görülmeli`() {
+        val a = BydWarnings.Signal("a", "A", 1); val b = BydWarnings.Signal("b", "B", 1)
+        assertTrue(BydWarnings.confirmed(emptyList(), listOf(a)).isEmpty())
+        assertTrue("başka başka sinyaller", BydWarnings.confirmed(listOf(a), listOf(b)).isEmpty())
+        assertEquals(listOf(a), BydWarnings.confirmed(listOf(a.copy(raw = 5), b), listOf(a)))
+    }
+
     @Test fun `açık kapı yalnızca P dışında uyarı, cam hiç değil`() {
         val o = Openings(doorFrontLeft = true, windowFrontLeft = true, trunk = false)
         assertEquals(listOf("Sol ön kapı açık"), BydWarnings.openWarnings(o, Gear.D))

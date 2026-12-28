@@ -68,12 +68,12 @@ object ClusterMap {
     private const val BEAT_MS = 1_000L
     private const val SHOWN_BEAT_MS = 500L
     private const val WARN_MS = 500L
-    /** Tek seferlik bozuk okuma göstergeyi kapatmasın: uyarı art arda bu kadar turda görülmeli. */
+    /** Tek seferlik bozuk okuma göstergeyi kapatmasın: uyarı art arda bu kadar turda görülmeli ([BydWarnings.confirmed]). */
     private const val WARN_READS = 2
 
     enum class Phase { Off, Connecting, Opening, Shown, Closing }
-    /** [warningsReadable] false: araç ikaz sinyali vermiyor, uyarıda kendiliğinden dönüş çalışmaz (null = henüz bilinmiyor). */
-    data class Status(val phase: Phase = Phase.Off, val message: String? = null, val warningsReadable: Boolean? = null)
+    /** [warningsReadable] false: araç ikaz sinyali vermiyor, uyarıda kendiliğinden dönüş çalışmaz (null = henüz bilinmiyor). [notice] göstergeyi kapatmayan ikaz ve kodu. */
+    data class Status(val phase: Phase = Phase.Off, val message: String? = null, val warningsReadable: Boolean? = null, val notice: String? = null)
 
     /** Oturumu bitiren neden; [message] ayar satırında görünür. */
     private class Stop(override val message: String, val safety: Boolean = false) : Exception(message)
@@ -113,7 +113,11 @@ object ClusterMap {
     /** Araçtan okunan canlı hız (km/s); okunamıyorsa null. GPS kullanılmaz. */
     val speed: StateFlow<Int?> = _speed.asStateFlow()
     @Volatile private var speedAt = 0L
-    @Volatile private var warnings: List<String> = emptyList()
+    /** Göstergeyi araca geri verdiren ikazlar; art arda iki okumada görülmüş olanlar. */
+    @Volatile private var warnings: List<BydWarnings.Signal> = emptyList()
+    private val _notices = MutableStateFlow<List<BydWarnings.Signal>>(emptyList())
+    /** Göstergeyi kapatmayan, yalnızca ekrana yazılan ikazlar. */
+    internal val notices: StateFlow<List<BydWarnings.Signal>> = _notices.asStateFlow()
     @Volatile private var warningsRead: Boolean? = null
     @Volatile private var warningsAt = 0L
     /** İkaz sinyalleri şu an okunuyor mu (null = henüz bakılmadı); takılan okuma da "okunmuyor" sayılır. */
@@ -139,6 +143,7 @@ object ClusterMap {
         _speed.value = null
         speedAt = 0L
         warnings = emptyList()
+        _notices.value = emptyList()
         warningsRead = null
         watchers = listOf(
             scope.launch(Dispatchers.IO) {
@@ -152,12 +157,13 @@ object ClusterMap {
             },
             scope.launch(Dispatchers.IO) {
                 BydBus.init(app)
-                var streak = 0
+                var last: BydWarnings.Reading? = null
                 while (isActive) {
                     val r = runCatching { BydWarnings.read() }.getOrNull()
                     if (r != null) {
-                        streak = if (r.names.isEmpty()) 0 else streak + 1
-                        warnings = if (streak >= WARN_READS) r.names else emptyList()
+                        warnings = BydWarnings.confirmed(last?.critical.orEmpty(), r.critical)
+                        _notices.value = BydWarnings.confirmed(last?.notices.orEmpty(), r.notices)
+                        last = r
                         warningsAt = SystemClock.elapsedRealtime()
                         warningsRead = r.readable
                     }
@@ -204,7 +210,7 @@ object ClusterMap {
             change(SHOW)
             shown = true
             beat()
-            _status.value = Status(Phase.Shown, warningsReadable = warningsReadable)
+            _status.value = shownStatus()
             hold(null)
             "Kapatıldı"
         } catch (e: Stop) {
@@ -250,7 +256,7 @@ object ClusterMap {
             if (needsScreen && activity == null) throw Stop("Harita ekranı kapandı")
             if (done?.invoke() == true) return true
             if (shown) syncOverlays()
-            if (shown && _status.value.phase == Phase.Shown) _status.value = Status(Phase.Shown, warningsReadable = warningsReadable)
+            if (shown && _status.value.phase == Phase.Shown) _status.value = shownStatus()
             if (SystemClock.elapsedRealtime() - beatAt >= if (shown) SHOWN_BEAT_MS else BEAT_MS) beat()
             val left = end?.let { it - SystemClock.elapsedRealtime() } ?: CHECK_MS
             if (left <= 0) return false
@@ -272,6 +278,9 @@ object ClusterMap {
         delay(WARN_MS * WARN_READS)
     }
 
+    private fun shownStatus() =
+        Status(Phase.Shown, warningsReadable = warningsReadable, notice = _notices.value.firstOrNull()?.detail)
+
     /** Kapatma istendiyse, hız uzun süredir okunamıyorsa ya da araç uyarı veriyorsa [Stop]. Vites önemsizdir. */
     private fun requireSafe() {
         stopReason?.let { throw Stop(it) }
@@ -279,7 +288,10 @@ object ClusterMap {
             _speed.value = null // takılan okuma eski hızı ekranda bırakmasın
             throw Stop("Hız araçtan okunamadı", safety = true)
         }
-        warnings.firstOrNull()?.let { throw Stop("Araç uyarısı: $it", safety = true) }
+        warnings.firstOrNull()?.let {
+            Log.w(TAG, "araç uyarısı, gösterge araca veriliyor: ${warnings.joinToString { w -> w.detail }}")
+            throw Stop("Araç uyarısı: ${it.detail}", safety = true)
+        }
     }
 
     /** İstenen gizleme hâlini araca gönderir. Reddedilen komut haritayı kapatmaz, yalnızca ayar satırında yazar. */

@@ -566,11 +566,11 @@ private fun ClusterMapSetting() {
             ClusterMap.Phase.Connecting -> "Bağlanılıyor… Ekranda ADB izni sorulursa onayla"
             ClusterMap.Phase.Opening -> "Açılıyor…"
             ClusterMap.Phase.Shown ->
-                if (status.warningsReadable == true) "Göstergede" else "Göstergede · araç uyarıları okunamıyor, uyarıda kendiliğinden kapanmaz"
+                if (status.warningsReadable == true) status.notice?.let { "Göstergede · $it" } ?: "Göstergede" else "Göstergede · araç uyarıları okunamıyor, uyarıda kendiliğinden kapanmaz"
             ClusterMap.Phase.Closing -> status.message ?: "Aracın göstergesi geri getiriliyor…"
         },
         status.phase != ClusterMap.Phase.Off && status.phase != ClusterMap.Phase.Closing,
-        detail = "Her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç bir uyarı verirse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. " +
+        detail = "Her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç fren ya da arıza gibi bir uyarı verirse, şarj %${app.pano.launcher.vehicle.BydWarnings.LOW_SOC} ve altına inerse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. Tanınmayan ikaz kodları haritayı kapatmaz, yalnızca yazılır. " +
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
     ) { on -> if (on) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
