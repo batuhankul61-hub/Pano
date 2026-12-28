@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
         // değişmez (içerik kenar boşluklarını kendisi ayarlar). Sağ paneldeki uygulama penceresi
         // Pano'nun ölçtüğü yerde kalsın diye gerekli.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Araç kapanırken göstergede harita vardıysa araç açılınca geri gelir.
+        app.pano.launcher.cluster.ClusterMap.resume(this)
         setContent {
             val style = Settings.state.value
             // Ayar açıksa aracın alt sistem çubuğu gizlenir; alttan kaydırınca kısa süre görünür.
@@ -154,7 +156,7 @@ class MainActivity : ComponentActivity() {
 
     /** Pano kapatıldı (süreç hizmetler yüzünden yaşayabilir): sürücü göstergesi araca geri verilir. */
     override fun onDestroy() {
-        if (!isChangingConfigurations) app.pano.launcher.cluster.ClusterMap.stop("Pano kapatıldı")
+        if (!isChangingConfigurations) app.pano.launcher.cluster.ClusterMap.stop("Pano kapatıldı", byUser = false)
         super.onDestroy()
     }
 

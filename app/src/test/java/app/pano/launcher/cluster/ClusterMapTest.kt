@@ -11,7 +11,7 @@ import org.junit.Test
 class ClusterMapTest {
     @Test fun `yalnızca izinli komutlar`() {
         assertEquals(setOf(16, 35, 18, 0), ClusterMap.CODES)
-        for (code in listOf(1, 29, 30, 31, 39)) assertThrows(IllegalArgumentException::class.java) { ClusterMap.call(code) }
+        for (code in listOf(1, 29, 30, 31, 39, 257, 258)) assertThrows(IllegalArgumentException::class.java) { ClusterMap.call(code) }
         val sent = Regex("i32 1000 i32 (\\d+)").findAll(ClusterMap.guard("t", 7)).map { it.groupValues[1].toInt() }.toList()
         assertEquals(listOf(18, 0, 18, 0), sent)
     }
@@ -26,9 +26,9 @@ class ClusterMapTest {
 
     @Test fun `gizlenen katmanlar geri açılır`() {
         val o = ClusterMap.Overlay.entries
-        assertEquals(listOf(13 to 12, 257 to 258, 259 to 260), o.map { it.hide to it.show })
+        assertEquals(listOf(13 to 12, 259 to 260), o.map { it.hide to it.show })
         val codes = Regex("i32 1000 i32 (\\d+)").findAll(ClusterMap.reopen(o)).map { it.groupValues[1].toInt() }.toList()
-        assertEquals(listOf(12, 258, 260), codes)
+        assertEquals(listOf(12, 260), codes)
         assertTrue("t.gizli" in ClusterMap.remember("t", o))
         assertTrue("[ -f /data/local/tmp/pano_gosterge_t.gizli ] && sh" in ClusterMap.guard("t", 7))
     }
@@ -46,6 +46,14 @@ class ClusterMapTest {
         assertFalse(ClusterMap.readingLost(now = 13_000, at = 10_000))
         assertTrue(ClusterMap.readingLost(now = 13_001, at = 10_000))
         assertTrue("hiç okunmadı", ClusterMap.readingLost(now = 10_000, at = 0))
+    }
+
+    @Test fun `kendiliğinden açılması için hız okunmalı ve uyarı olmadığı bilinmeli`() {
+        assertNull(ClusterMap.blocker(speedLost = false, warningsReadable = true, warning = null))
+        assertNotNull(ClusterMap.blocker(speedLost = true, warningsReadable = true, warning = null))
+        assertNotNull(ClusterMap.blocker(speedLost = false, warningsReadable = true, warning = "Fren"))
+        assertNotNull("okunamayan uyarı, uyarı yok demek değildir", ClusterMap.blocker(speedLost = false, warningsReadable = false, warning = null))
+        assertNotNull(ClusterMap.blocker(speedLost = false, warningsReadable = null, warning = null))
     }
 
     @Test fun `uygun olmayan cihazda başlamaz`() {

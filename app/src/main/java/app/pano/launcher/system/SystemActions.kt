@@ -106,6 +106,8 @@ class PanoAccessibility : AccessibilityService() {
         Log.i("SystemActions", "erişilebilirlik hizmeti bağlandı")
         // Direksiyondan ses değişince aracın ses barı yerine Pano'nunki.
         VolumeHudOverlay.attach(this)
+        // BYD araç kapanırken Pano'yu durdurup bu hizmetle yeniden başlatabiliyor: göstergedeki harita araç açılınca geri gelsin.
+        app.pano.launcher.cluster.ClusterMap.resume(this)
         // Görüşmede BYD'nin arama penceresi yerine Pano'nun kartı.
         CallOverlay.attach(this)
         // Süreç yeniden başladıysa (güncelleme vb.) kalmış alt boşluğu toparla, şeridi geri getir.

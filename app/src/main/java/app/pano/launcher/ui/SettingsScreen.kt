@@ -554,7 +554,7 @@ private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
-/** Haritayı sürücü göstergesinde gösterme ([ClusterMap]). Vitesten bağımsızdır; kalıcı ayar değildir, kapanınca elle yeniden açılır. */
+/** Haritayı sürücü göstergesinde gösterme ([ClusterMap]). Vitesten bağımsızdır; yalnızca araç kapandığı için gittiyse kendiliğinden geri gelir. */
 @Composable
 private fun ClusterMapSetting() {
     val context = LocalContext.current
@@ -563,6 +563,7 @@ private fun ClusterMapSetting() {
         "Haritayı göstergede göster (deneysel)",
         when (status.phase) {
             ClusterMap.Phase.Off -> status.message ?: "Harita, hız ve vites"
+            ClusterMap.Phase.Waiting -> "Araç yeniden açıldı; hız okunuyor ve uyarı yoksa harita kendiliğinden gelecek"
             ClusterMap.Phase.Connecting -> "Bağlanılıyor… Ekranda ADB izni sorulursa onayla"
             ClusterMap.Phase.Opening -> "Açılıyor…"
             ClusterMap.Phase.Shown ->
@@ -570,7 +571,7 @@ private fun ClusterMapSetting() {
             ClusterMap.Phase.Closing -> status.message ?: "Aracın göstergesi geri getiriliyor…"
         },
         status.phase != ClusterMap.Phase.Off && status.phase != ClusterMap.Phase.Closing,
-        detail = "Her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç fren ya da arıza gibi bir uyarı verirse, şarj %${app.pano.launcher.vehicle.BydWarnings.LOW_SOC} ve altına inerse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. Tanınmayan ikaz kodları haritayı kapatmaz, yalnızca yazılır. " +
+        detail = "Her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç fren ya da arıza gibi bir uyarı verirse, şarj %${app.pano.launcher.vehicle.BydWarnings.LOW_SOC} ve altına inerse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. Harita açıkken aracı kapatırsan sonraki açılışta kendiliğinden gelir. Tanınmayan ikaz kodları haritayı kapatmaz, yalnızca yazılır. " +
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
     ) { on -> if (on) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
@@ -608,9 +609,9 @@ private fun DeveloperSettings() {
     }
     Hide(listOf(ClusterMap.Overlay.AdasBox), "Sürüş destek kutusunu gizle", "Göstergenin sağındaki kutu; kapatınca geri açılır")
     Hide(
-        listOf(ClusterMap.Overlay.LightIcons, ClusterMap.Overlay.AdasIcons),
-        "İkaz simgelerini gizle", "Işık ve sürüş destek simgelerinin hepsi; kapatınca geri açılır",
-        detail = "İkisi de yalnızca harita göstergedeyken çalışır; harita kapanınca kendiliğinden geri açılır. İkaz simgeleri gizliyken gerçek uyarılar da görünmeyebilir.",
+        listOf(ClusterMap.Overlay.AdasIcons),
+        "Sürüş destek simgelerini gizle", "Göstergedeki destek simgeleri; kapatınca geri açılır",
+        detail = "İkisi de yalnızca harita göstergedeyken çalışır; harita kapanınca kendiliğinden geri açılır. Simgeler gizliyken gerçek uyarılar da görünmeyebilir.",
     )
 }
 

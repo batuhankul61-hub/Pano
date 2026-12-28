@@ -1,6 +1,7 @@
 package app.pano.launcher.cluster
 
 import android.content.Context
+import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +26,8 @@ import java.net.ConnectException
 
 /**
  * DENEYSEL: Pano'nun harita ekranını ([ClusterActivity]) sürücü göstergesinde açar (Ayarlar › Araç). Vitesten bağımsızdır.
- * Kalıcı ayar değildir; Pano yeniden başlayınca ya da güvenlik için kapanınca elle açılır.
+ * Harita göstergedeyken araç kapanırsa (BYD o sırada Pano'yu durduruyor) sonraki açılışta, hız okunuyor ve uyarı yoksa
+ * kendiliğinden geri gelir ([resume], [ClusterMemory]). Kullanıcı, güvenlik ya da hata kapattıysa elle açılır.
  *
  * Harita açıkken BYD kendi hızını gizliyor, bu yüzden hız Pano'nun sorumluluğu: [speed] doğrudan araçtan okunur (GPS'e
  * düşmez) ve gösterge ekranı aynı değeri yazar. Hız [SPEED_LOST_MS]'den uzun okunamazsa ya da araç bir uyarı verirse
@@ -48,14 +51,14 @@ object ClusterMap {
     internal const val SHOW = 35
     internal const val BACK = 18
     internal const val NORMAL = 0
-    /** Haritayı açıp kapatan komutlar; bunların dışında yalnızca [Overlay] komutları gönderilebilir. 29/30/31 (boyut) ve 1 (Qt bağlantısını koparır) asla eklenmez. */
+    /** Haritayı açıp kapatan komutlar; bunların dışında yalnızca [Overlay] komutları gönderilebilir. 29/30/31 (boyut), 1 (Qt bağlantısını koparır) ve 257 (ışık simgeleri; gösterge basit moda düşüyor) asla eklenmez. */
     internal val CODES = setOf(WAIT, SHOW, BACK, NORMAL)
 
     /**
      * Geliştirici modu: BYD'nin haritanın üstüne çizdiği katmanları gizleme denemesi (ClusterDebug komut listesinden;
      * Atto 2'de DENENMEDİ, etkisiz kalabilir). Yalnızca harita göstergedeyken gönderilir; harita kapanınca geri açılır.
      */
-    enum class Overlay(val hide: Int, val show: Int) { AdasBox(13, 12), LightIcons(257, 258), AdasIcons(259, 260) }
+    enum class Overlay(val hide: Int, val show: Int) { AdasBox(13, 12), AdasIcons(259, 260) }
 
     private val OVERLAY_CODES = Overlay.entries.flatMap { listOf(it.hide, it.show) }.toSet()
 
@@ -73,8 +76,17 @@ object ClusterMap {
     private const val WARN_MS = 500L
     /** Tek seferlik bozuk okuma göstergeyi kapatmasın: uyarı art arda bu kadar turda görülmeli ([BydWarnings.confirmed]). */
     private const val WARN_READS = 2
+    /** Araç kapanışı bu aralıkla yoklanır; BYD, uykudan ~0,7 sn sonra Pano'yu durduruyor. */
+    private const val POWER_MS = 100L
+    /** Kendiliğinden açmadan önce koşullar kesintisiz bu kadar sağlanmalı (kontak açılırken ikazlar kısa süre yanar). */
+    private const val SETTLE_MS = 5_000L
+    /** Araç açıldıktan sonra koşullar bu sürede sağlanmazsa vazgeçilir. */
+    private const val RESUME_MS = 60_000L
+    private const val RESUME_TRIES = 3
+    private const val RETRY_MS = 10_000L
 
-    enum class Phase { Off, Connecting, Opening, Shown, Closing }
+    /** [Waiting]: araç yeniden açıldı, harita güvenlik koşulları sağlanınca kendiliğinden gelecek. */
+    enum class Phase { Off, Waiting, Connecting, Opening, Shown, Closing }
     /** [warningsReadable] false: araç ikaz sinyali vermiyor, uyarıda kendiliğinden dönüş çalışmaz (null = henüz bilinmiyor). [notice] göstergeyi kapatmayan ikaz ve kodu. */
     data class Status(val phase: Phase = Phase.Off, val message: String? = null, val warningsReadable: Boolean? = null, val notice: String? = null)
 
@@ -90,9 +102,14 @@ object ClusterMap {
     private var token = ""
     private var activity: ClusterActivity? = null
     private var stopReason: String? = null
+    private var stopByUser = false
+    private var memory: ClusterMemory? = null
+    private var power: PowerManager? = null
+    private var resuming: Job? = null
+    private var startupChecked = false
     private var beats = 0
     private var beatAt = 0L
-    private var shown = false
+    @Volatile private var shown = false
 
     private val _hidden = MutableStateFlow<Set<Overlay>>(emptySet())
     /** Gizlenmesi istenen katmanlar. Kalıcı değil: Pano yeniden başlayınca boşalır. */
@@ -130,15 +147,121 @@ object ClusterMap {
     /** Ana iş parçacığından çağrılmalı. */
     fun start(context: Context) {
         if (_status.value.phase != Phase.Off) return
+        prepare(context)
         VehicleHub.start(context)
+        startWatchers(context.applicationContext)
+        begin()
+        scope.launch { if (session() == End.CarOff) waitForCar(context.applicationContext) }
+    }
+
+    private fun prepare(context: Context) {
+        if (memory == null) memory = ClusterMemory(context)
+        if (power == null) power = context.applicationContext.getSystemService(PowerManager::class.java)
+    }
+
+    private fun begin() {
         stopReason = null
+        stopByUser = false
         shown = false
         sent.clear()
         _replies.value = emptyMap()
-        startWatchers(context.applicationContext)
         token = SystemClock.elapsedRealtime().toString(36)
         _status.value = Status(Phase.Connecting)
-        scope.launch { session() }
+    }
+
+    private fun awake() = power?.isInteractive != false
+
+    /**
+     * Süreç başına bir kez, Pano başlarken (ana iş parçacığı): harita araç kapandığı için gittiyse araç açılınca geri getirir.
+     * Pano araç açıkken ölmüşse (çökme) getirmez, yalnızca nedeni yazar.
+     */
+    fun resume(context: Context) {
+        if (startupChecked) return
+        startupChecked = true
+        prepare(context)
+        val m = memory ?: return
+        if (_status.value.phase != Phase.Off) return
+        val what = ClusterMemory.atStartup(m.open, m.carOff, awake())
+        Log.i(TAG, "başlangıç: $what")
+        when (what) {
+            ClusterMemory.Startup.Resume -> {
+                if (!m.carOff) m.carTurnedOff(System.currentTimeMillis())
+                VehicleHub.start(context)
+                waitForCar(context.applicationContext)
+            }
+            ClusterMemory.Startup.Unexpected -> m.closed(ClusterMemory.UNEXPECTED_REASON, System.currentTimeMillis())
+            ClusterMemory.Startup.Nothing -> Unit
+        }
+        if (_status.value.phase == Phase.Off) _status.value = Status(message = m.lastClosing?.text)
+    }
+
+    /** Aracın açılmasını ve güvenlik koşullarını bekler, sonra haritayı açar. Göstergeye dokunulmadan olan hatalarda yeniden dener. */
+    private fun waitForCar(app: Context) {
+        resuming?.cancel()
+        _status.value = Status(Phase.Waiting)
+        resuming = scope.launch {
+            var tries = 0
+            while (true) {
+                _status.value = Status(Phase.Waiting)
+                awaitSafeCar(app)?.let { giveUp(it); return@launch }
+                begin()
+                // Oturum ayrı işte: kapatma isteği onu yarıda kesmesin, geri dönüş her zaman tamamlansın.
+                val end = scope.async { session() }.await()
+                when {
+                    end == End.CarOff -> tries = 0
+                    end == End.Untouched && ++tries < RESUME_TRIES -> { _status.value = Status(Phase.Waiting); delay(RETRY_MS) }
+                    else -> { if (end == End.Untouched) memory?.forget(); return@launch }
+                }
+            }
+        }
+    }
+
+    private fun giveUp(why: String) {
+        memory?.forget()
+        stopWatchers()
+        Log.i(TAG, "kendiliğinden açılmadı: $why")
+        _status.value = Status(message = "Kendiliğinden açılmadı: $why. Elle açabilirsin.")
+    }
+
+    /** Koşullar [SETTLE_MS] boyunca kesintisiz sağlanınca null; araç açıkken [RESUME_MS] içinde sağlanmazsa nedeni. */
+    private suspend fun awaitSafeCar(app: Context): String? {
+        var awakeAt: Long? = null
+        var goodAt: Long? = null
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            if (!awake()) {
+                if (awakeAt != null) stopWatchers()
+                awakeAt = null
+                goodAt = null
+                delay(CHECK_MS)
+                continue
+            }
+            // Araç uykudayken sinyal okunmaz; açılınca okuma sıfırdan başlar, eski değer sayılmaz.
+            val since = awakeAt ?: now.also { awakeAt = it; startWatchers(app) }
+            val why = blocker(readingLost(now, speedAt), warningsReadable, warnings.firstOrNull()?.detail)
+            if (why == null) {
+                val good = goodAt ?: now.also { goodAt = it }
+                if (now - good >= SETTLE_MS) return null
+            } else {
+                goodAt = null
+                if (now - since >= RESUME_MS) return why
+            }
+            delay(CHECK_MS)
+        }
+    }
+
+    /** Haritanın kendiliğinden açılmasını engelleyen neden; engel yoksa null. İkazlar okunamıyorsa "uyarı yok" sayılmaz. */
+    internal fun blocker(speedLost: Boolean, warningsReadable: Boolean?, warning: String?): String? = when {
+        speedLost -> "hız araçtan okunamıyor"
+        warning != null -> "araç uyarısı: $warning"
+        warningsReadable != true -> "araç uyarıları okunamıyor"
+        else -> null
+    }
+
+    private fun stopWatchers() {
+        watchers.forEach { it.cancel() }
+        watchers = emptyList()
+        _speed.value = null
     }
 
     private fun startWatchers(app: Context) {
@@ -159,6 +282,17 @@ object ClusterMap {
                 }
             },
             scope.launch(Dispatchers.IO) {
+                // Harita göstergedeyken araç kapanırsa Pano durdurulmadan önce yazılmalı.
+                while (isActive) {
+                    if (shown) {
+                        val m = memory
+                        val off = !awake()
+                        if (m != null && off != m.carOff) if (off) m.carTurnedOff(System.currentTimeMillis()) else m.shown()
+                    }
+                    delay(POWER_MS)
+                }
+            },
+            scope.launch(Dispatchers.IO) {
                 BydBus.init(app)
                 var last: BydWarnings.Reading? = null
                 while (isActive) {
@@ -176,12 +310,26 @@ object ClusterMap {
         )
     }
 
-    /** Göstergeyi araca geri verir. Açık değilse bir şey yapmaz. */
-    fun stop(reason: String) {
-        val phase = _status.value.phase
-        if (phase == Phase.Off || phase == Phase.Closing) return
-        stopReason = reason
+    /**
+     * Göstergeyi araca geri verir ya da kendiliğinden açılmayı iptal eder. Açık değilse bir şey yapmaz.
+     * [byUser] ise harita sonraki açılışta da gelmez.
+     */
+    fun stop(reason: String, byUser: Boolean = true) {
+        when (_status.value.phase) {
+            Phase.Off, Phase.Closing -> return
+            Phase.Waiting -> {
+                if (!byUser) return
+                resuming?.cancel()
+                memory?.forget()
+                stopWatchers()
+                _status.value = Status(message = memory?.lastClosing?.text)
+            }
+            else -> { stopReason = reason; stopByUser = byUser }
+        }
     }
+
+    /** Oturumun sonu. [Untouched]: göstergeye geçilmeden bitti; [CarOff]: araç kapandı, harita geri gelecek. */
+    private enum class End { Closed, CarOff, Untouched }
 
     /** [ClusterActivity] açıldı; yalnızca süren oturumun ekranı kabul edilir. */
     internal fun attach(a: ClusterActivity, session: String?): Boolean {
@@ -192,8 +340,9 @@ object ClusterMap {
 
     internal fun detach(a: ClusterActivity) { if (activity === a) activity = null }
 
-    private suspend fun session() {
+    private suspend fun session(): End {
         var switched = false
+        var safety = false
         val reason = try {
             shell = withContext(Dispatchers.IO) { AdbShell.connect(approvalMs = 30_000) }
             awaitVehicle()
@@ -221,12 +370,14 @@ object ClusterMap {
                 openScreen(created)
                 if (!hold(SCREEN_MS) { activity != null }) throw Stop("Harita ekranı açılamadı; aracın göstergesi geri geldi")
             }
+            memory?.shown()
             shown = true
             beat()
             _status.value = shownStatus()
             hold(null)
             "Kapatıldı"
         } catch (e: Stop) {
+            safety = e.safety
             if (switched && e.safety) "${e.message}; aracın göstergesi geri geldi" else e.message
         } catch (e: ConnectException) {
             if (switched) "Araç bağlantısı kesildi" else "Aracın kablosuz ADB'si kapalı. Pano onu kendisi açmaz."
@@ -235,7 +386,13 @@ object ClusterMap {
             if (switched) "Araç bağlantısı kesildi" else "Bağlanılamadı. Ekranda ADB izni sorulduysa onayla ve yeniden dene."
         }
         Log.i(TAG, "kapanıyor: $reason")
+        val wasShown = shown
         shown = false
+        // Neden, geri getirmeden önce yazılır: süreç bu sırada ölse de kaybolmasın.
+        val returns = wasShown && ClusterMemory.returnsAfter(stopByUser, carOff = !awake() || memory?.carOff == true)
+        if (returns) { if (memory?.carOff != true) memory?.carTurnedOff(System.currentTimeMillis()) }
+        else if (switched) memory?.closed(reason, System.currentTimeMillis())
+        else if (stopByUser || safety) memory?.forget()
         _status.value = Status(Phase.Closing)
         val back = !switched || bringBack()
         // Bekçi artık gerekmiyor. Geri getirme doğrulanmadıysa bırakılır, işini kendisi bitirir.
@@ -249,15 +406,18 @@ object ClusterMap {
         _replies.value = emptyMap()
         activity?.finish()
         activity = null
-        watchers.forEach { it.cancel() }
-        watchers = emptyList()
-        _speed.value = null
+        stopWatchers()
         val s = shell
         shell = null
         withContext(Dispatchers.IO) { s?.close() }
         _status.value = Status(
-            message = if (back) reason else "$reason. Geri getirme araçtaki göreve bırakıldı; gösterge düzelmediyse aracın ekranını yeniden başlat.",
+            message = if (back) (if (switched) memory?.lastClosing?.text ?: reason else reason) else "$reason. Geri getirme araçtaki göreve bırakıldı; gösterge düzelmediyse aracın ekranını yeniden başlat.",
         )
+        return when {
+            returns -> End.CarOff
+            switched || stopByUser || safety -> End.Closed
+            else -> End.Untouched
+        }
     }
 
     /** [ms] boyunca (null = süresiz) güvenlik koşullarını izler ve işaret gönderir. [done] gerçekleşirse true. */
