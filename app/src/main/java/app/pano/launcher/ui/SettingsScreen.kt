@@ -284,6 +284,20 @@ private fun CarSection() {
         ) { on -> Settings.update { it.copy(vehicleCommands = on) } }
         if (style.vehicleCommands) DriveCommandRows()
     }
+    Group("Şarj") {
+        SwitchRowSetting(
+            "Akşam şarj uyarısı",
+            "19.00'dan sonra araç P'deyken ve şarj olmuyorken bir kez hatırlatır",
+            style.chargeReminder,
+        ) { on -> Settings.update { it.copy(chargeReminder = on) } }
+        if (style.chargeReminder) {
+            Divider()
+            val limits = app.pano.launcher.vehicle.ChargeReminder.LIMITS
+            ChoiceRowSetting(
+                "Uyarı sınırı", "Batarya bu yüzdede ya da altındayken", limits.map { "%$it" }, limits.indexOf(style.chargeReminderPercent),
+            ) { i -> Settings.update { it.copy(chargeReminderPercent = limits[i]) } }
+        }
+    }
     Group("Sürücü göstergesi") {
         ClusterMapSetting()
         Divider()

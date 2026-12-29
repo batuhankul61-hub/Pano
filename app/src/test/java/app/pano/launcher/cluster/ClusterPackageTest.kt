@@ -10,14 +10,15 @@ import org.junit.Test
 
 class ClusterPackageTest {
     @Test fun `yön ve müzik yoksa yazılmaz`() {
-        val o = JSONObject(ClusterPackage.json(1, "Ufuk", false, null, " ", null))
+        val o = JSONObject(ClusterPackage.json(1, "Ufuk", false, true, null, " ", null))
         assertEquals("Ufuk", o.getString("tema"))
         assertFalse(o.getBoolean("harita"))
+        assertTrue(o.getBoolean("gunduz"))
         assertFalse(o.has("yon")); assertFalse(o.has("muzik"))
     }
 
     @Test fun `tırnaklı ve uzun metin dosyayı bozmaz`() {
-        val o = JSONObject(ClusterPackage.json(7, "Titan", true, ClusterGuide(3, "350 m", 350, "\"A\"\n" + "ş".repeat(200)), "x".repeat(300), null))
+        val o = JSONObject(ClusterPackage.json(7, "Titan", true, false, ClusterGuide(3, "350 m", 350, "\"A\"\n" + "ş".repeat(200)), "x".repeat(300), null))
         assertEquals(3, o.getJSONObject("yon").getInt("ok"))
         assertEquals(60, o.getJSONObject("yon").getString("yol").length)
         assertEquals(80, o.getJSONObject("muzik").getString("ad").length)

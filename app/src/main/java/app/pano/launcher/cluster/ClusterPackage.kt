@@ -3,8 +3,10 @@ package app.pano.launcher.cluster
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.util.Log
 import app.pano.launcher.media.MediaHub
 import app.pano.launcher.navigation.ClusterGuide
@@ -12,6 +14,8 @@ import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.navigation.NavHub
 import app.pano.launcher.navigation.PanoNav
 import app.pano.launcher.settings.Settings
+import app.pano.launcher.settings.ThemeMode
+import app.pano.launcher.ui.theme.AutoTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,7 +75,7 @@ object ClusterPackage {
         scope.launch {
             var n = 0
             while (true) {
-                val ok = dir.isDirectory && runCatching { write(dir, current(++n)) }
+                val ok = dir.isDirectory && runCatching { write(dir, current(app, ++n)) }
                     .onFailure { if (_active.value || n == 1) Log.w(TAG, "yazılamadı: $it") }.isSuccess
                 if (ok != _active.value) Log.i(TAG, "paket etkin=$ok")
                 _active.value = ok
@@ -80,10 +84,27 @@ object ClusterPackage {
         }
     }
 
-    private fun current(n: Int): String {
+    private var autoDay = false
+    private var autoDayAt = 0L
+
+    /** Pano'nun kendi gündüz/gece seçimi; "Otomatik" kararı dakikada bir yenilenir. Paket ayrıca BYD'nin gece bilgisine ve kısa farlara bakar. */
+    private fun isDay(context: Context): Boolean {
+        val style = Settings.state.value
+        if (style.look.nightOnly || style.theme == ThemeMode.Dark) return false
+        if (style.theme == ThemeMode.Light) return true
+        val now = SystemClock.elapsedRealtime()
+        if (autoDayAt == 0L || now - autoDayAt > 60_000L) {
+            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            autoDay = !AutoTheme.now(context, night).dark
+            autoDayAt = now
+        }
+        return autoDay
+    }
+
+    private fun current(context: Context, n: Int): String {
         val music = MediaHub.state.value?.takeIf { it.isPlaying }
         return json(
-            n, Settings.state.value.look.name, ClusterMap.status.value.phase == ClusterMap.Phase.Shown,
+            n, Settings.state.value.look.name, ClusterMap.status.value.phase == ClusterMap.Phase.Shown, isDay(context),
             ClusterNav.guideOf(PanoNav.state.value, NavHub.state.value), music?.title, music?.artist,
         )
     }
@@ -95,11 +116,12 @@ object ClusterPackage {
         check(tmp.renameTo(File(dir, "durum.json"))) { "dosya yerine geçemedi" }
     }
 
-    internal fun json(n: Int, theme: String, map: Boolean, guide: ClusterGuide?, title: String?, artist: String?): String =
+    internal fun json(n: Int, theme: String, map: Boolean, day: Boolean, guide: ClusterGuide?, title: String?, artist: String?): String =
         JSONObject().apply {
             put("s", n)
             put("tema", theme)
             put("harita", map)
+            put("gunduz", day)
             if (guide != null) put("yon", JSONObject().put("ok", guide.icon).put("mesafe", guide.distance.take(12)).put("yol", guide.road.take(60)))
             if (!title.isNullOrBlank()) put("muzik", JSONObject().put("ad", title.take(80)).put("kisi", artist.orEmpty().take(80)))
         }.toString()
