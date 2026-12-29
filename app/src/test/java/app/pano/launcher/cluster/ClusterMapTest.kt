@@ -9,6 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClusterMapTest {
+    @Test fun `paket varken araç göstergenin ortasında`() {
+        for (t in app.pano.launcher.settings.VisualTheme.entries) packageFrame(t).let { assertEquals(t.name, 640, (it.left + it.right) / 2) }
+    }
+
     @Test fun `yalnızca izinli komutlar`() {
         assertEquals(setOf(16, 35, 18, 0), ClusterMap.CODES)
         for (code in listOf(1, 29, 30, 31, 39, 257, 258)) assertThrows(IllegalArgumentException::class.java) { ClusterMap.call(code) }

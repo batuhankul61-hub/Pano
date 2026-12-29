@@ -185,7 +185,7 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: I
         // OpenStreetMap lisansı gereği veri kaynağı görünür kalmalı.
         val credit = "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
         Text(credit, color = Color(0xB3FFFFFF), fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.End,
-            modifier = Modifier.offset((SAFE_END - 268).dp, (frame.bottom - 18).dp).width(260.dp))
+            modifier = Modifier.offset((SAFE_END - 268 + if (mapOnly) 28 else 0).dp, (frame.bottom - 18).dp).width(260.dp))
         // Göstergeyi kapatmayan ikaz (tanınmayan kod): her temada aynı yerde, okunur zeminde tek satır.
         val note = if (liveSpeed) notices.firstOrNull()?.let { if (notices.size > 1) "${it.label} (+${notices.size - 1})" else it.label } else null
         if (!mapOnly) when {
