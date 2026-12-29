@@ -87,13 +87,16 @@ object ClusterPackage {
     private var autoDay = false
     private var autoDayAt = 0L
 
-    /** Pano'nun kendi gündüz/gece seçimi; "Otomatik" kararı dakikada bir yenilenir. Paket ayrıca BYD'nin gece bilgisine ve kısa farlara bakar. */
+    /**
+     * Pano'nun kendi gündüz/gece seçimi; "Otomatik" kararı 5 sn'de bir yenilenir: açılışta konum ve hava
+     * gelmeden verilen karar sistemin gece moduna bakar, uzun saklanırsa gece göstergeye gündüz bilgisi gider. Paket ayrıca BYD'nin gece bilgisine ve kısa farlara bakar.
+     */
     private fun isDay(context: Context): Boolean {
         val style = Settings.state.value
         if (style.look.nightOnly || style.theme == ThemeMode.Dark) return false
         if (style.theme == ThemeMode.Light) return true
         val now = SystemClock.elapsedRealtime()
-        if (autoDayAt == 0L || now - autoDayAt > 60_000L) {
+        if (autoDayAt == 0L || now - autoDayAt > 5_000L) {
             val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
             autoDay = !AutoTheme.now(context, night).dark
             autoDayAt = now
