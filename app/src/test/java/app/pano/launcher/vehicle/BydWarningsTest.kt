@@ -26,13 +26,22 @@ class BydWarningsTest {
         val full = BydWarnings.judge(100, lit)
         assertTrue(full.critical.isEmpty())
         assertTrue(full.notices.isEmpty())
-        assertEquals(listOf("Batarya düşük"), BydWarnings.judge(10) { null }.critical.map { it.label })
-        assertTrue(BydWarnings.judge(11) { null }.critical.isEmpty())
+        assertTrue(BydWarnings.judge(11) { null }.notices.isEmpty())
         for (soc in listOf(null, 0)) {
             val r = BydWarnings.judge(soc, lit)
             assertTrue("yüzde yoksa yalnızca ekranda", r.critical.isEmpty())
             assertEquals(listOf(BydWarnings.LOW_BATTERY_LAMP), r.notices.map { it.field })
         }
+    }
+
+    @Test fun `düşük şarj haritayı kapatmaz, yalnızca yazılır`() {
+        for (soc in 1..10) {
+            val r = BydWarnings.judge(soc) { null }
+            assertTrue("%$soc", r.critical.isEmpty())
+            assertEquals(listOf("Batarya düşük"), r.notices.map { it.label })
+        }
+        val fault = BydWarnings.judge(5) { if (it == "INSTRUMENT_B_M_BRAKE_SYSTEM") 1 else null }
+        assertEquals("arıza düşük şarjda da kapatır", listOf("Fren sistemi"), fault.critical.map { it.label })
     }
 
     @Test fun `fren ve arıza göstergeyi geri verir, kodu yazar`() {

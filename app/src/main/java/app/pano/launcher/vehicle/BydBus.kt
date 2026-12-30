@@ -280,10 +280,24 @@ internal object BydSignals {
     fun batteryPercent(): Int? =
         BydBus.readInt("Statistic", "STATISTIC_SOC_BATTERY_PERCENTAGE")?.takeIf { it in 0..100 }
 
-    /** Elektrikli menzil; yoksa (yalnız yakıtlı/DM-i) yakıt menzili. */
-    fun rangeKm(): Int? =
-        (BydBus.readInt("Statistic", "STATISTIC_ELEC_DRIVING_RANGE")?.takeIf { it in 0..2000 })
-            ?: BydBus.readInt("Statistic", "STATISTIC_FUEL_DRIVING_RANGE")?.takeIf { it in 0..3000 }
+    /**
+     * Elektrikli menzil; yoksa (yalnız yakıtlı/DM-i) yakıt menzili. BYD menzili bilmeyince 1000 ve
+     * üstü bir işaret değeri veriyor (göstergede "1000", araçta orta ekranda 1021 görüldü, 30.12.2026).
+     */
+    fun rangeKm(): Int? {
+        val electric = BydBus.readInt("Statistic", "STATISTIC_ELEC_DRIVING_RANGE")
+        val fuel = if (validRange(electric) == null) BydBus.readInt("Statistic", "STATISTIC_FUEL_DRIVING_RANGE") else null
+        val km = validRange(electric) ?: validRange(fuel)
+        // Hangi sinyalin geçersiz geldiği araçta görülsün: değer kaybolunca bir kez yazılır.
+        if (km == null && !loggedRange) Log.i("BydBus", "menzil bilinmiyor: elektrik=$electric yakıt=$fuel")
+        loggedRange = km == null
+        return km
+    }
+
+    @Volatile private var loggedRange = false
+
+    /** Gösterge paketiyle aynı kural (`Veri.qml` menzilHam): 0–999 km dışı bilinmiyor sayılır. */
+    internal fun validRange(km: Int?): Int? = km?.takeIf { it in 0..999 }
 
     /** Araç ekranının birimi Fahrenheit ise °C'ye çevirir. */
     private fun toCelsius(value: Int): Int {

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.ui.theme.Corner
 import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.Accent
@@ -75,7 +75,9 @@ fun DesignCanvas(
         val scale = min(maxWidth.value / w, maxHeight.value / h)
         val density = LocalDensity.current
         CompositionLocalProvider(
+            // Sistemin yazı boyutu değil, temanın kendi seçimi (Ayarlar › Görünüm).
             LocalDensity provides Density(density.density * scale, 1f),
+            LocalTextScale provides LocalStyle.current.textSize.scale,
             LocalPortrait provides portrait,
         ) {
             content()

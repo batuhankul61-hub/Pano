@@ -1,6 +1,7 @@
 package app.pano.launcher.cluster
 
 import app.pano.launcher.navigation.ClusterGuide
+import app.pano.launcher.settings.ThemeTextSize
 import app.pano.launcher.settings.VisualTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -34,5 +35,19 @@ class ClusterPackageTest {
     fun `pakete her temanin kendi adi gider`() {
         assertEquals("Clear", ClusterPackage.packageTheme(VisualTheme.Clear))
         assertEquals("Titan", ClusterPackage.packageTheme(VisualTheme.Titan))
+    }
+
+    @Test fun `yazi boyutu yuzde olarak gider`() {
+        assertEquals(100, JSONObject(ClusterPackage.json(1, "Ufuk", false, true, null, null, null)).getInt("yazi"))
+        assertEquals(130, JSONObject(ClusterPackage.json(1, "Clear", false, true, null, null, null, 130)).getInt("yazi"))
+        // Paket (Durum.qml) yalnız bu değerleri tanır.
+        assertEquals(listOf(100, 115, 130), ThemeTextSize.entries.map { Math.round(it.scale * 100) })
+    }
+
+    @Test fun `direksiyon menusunun secimi okunur`() {
+        assertEquals(ClusterPackage.Choice("17", "Titan"), ClusterPackage.parseChoice("""{"n":"17","tema":"Titan"}"""))
+        assertEquals("BYD", ClusterPackage.parseChoice("""{"n":"18","tema":"BYD"}""")?.theme)
+        for (bad in listOf("", "{", """{"n":"17","te""", """{"tema":"Titan"}""", """{"n":"17","tema":"Yok"}""", "x".repeat(300)))
+            assertEquals(bad, null, ClusterPackage.parseChoice(bad))
     }
 }

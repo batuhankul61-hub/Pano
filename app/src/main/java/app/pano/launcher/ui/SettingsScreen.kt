@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -394,7 +393,7 @@ private fun AssistantKeySettings() {
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                textStyle = TextStyle(color = colors.text, fontSize = 18.sp),
+                textStyle = TextStyle(color = colors.text, fontSize = 18.sp * LocalTextScale.current),
                 cursorBrush = SolidColor(colors.text),
                 modifier = Modifier.weight(1f).height(60.dp).clip(corner(Corner.Control, 16.dp)).background(colors.raised)
                     .semantics { contentDescription = "Gemini API anahtarı" },
@@ -589,7 +588,7 @@ private fun ClusterMapSetting() {
         },
         listOf("Bilgi", "Harita"),
         if (status.phase != ClusterMap.Phase.Off && status.phase != ClusterMap.Phase.Closing) 1 else 0,
-        detail = "Harita her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç fren ya da arıza gibi bir uyarı verirse, şarj %${app.pano.launcher.vehicle.BydWarnings.LOW_SOC} ve altına inerse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. Harita açıkken aracı kapatırsan sonraki açılışta kendiliğinden gelir. Tanınmayan ikaz kodları haritayı kapatmaz, yalnızca yazılır. " +
+        detail = "Harita her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç fren ya da arıza gibi bir uyarı verirse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. Harita açıkken aracı kapatırsan sonraki açılışta kendiliğinden gelir. Düşük şarj ve tanınmayan ikaz kodları haritayı kapatmaz, yalnızca yazılır. " +
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
     ) { i -> if (i == 1) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
@@ -888,7 +887,7 @@ private fun UpdateSettings() {
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                textStyle = TextStyle(color = colors.text, fontSize = 18.sp),
+                textStyle = TextStyle(color = colors.text, fontSize = 18.sp * LocalTextScale.current),
                 cursorBrush = SolidColor(colors.text),
                 modifier = Modifier.weight(1f).height(60.dp).clip(corner(Corner.Control, 16.dp)).background(colors.raised)
                     .semantics { contentDescription = "GitHub erişim anahtarı" },

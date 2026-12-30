@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -356,7 +355,7 @@ private fun SpeedCell(v: VehicleState, driving: Boolean, charge: ChargeState?, m
             } else {
                 val known = v.speedKmh != null
                 GlowText(v.speedKmh?.toString() ?: "–", 98.sp, when { !known -> c.tertiary; over -> Accent.Red; else -> c.text }, glow = if (over) Accent.Red else PanoramaLight)
-                Text("km/sa", color = c.secondary, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+                Text("km/sa", color = c.secondary, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxScale = 1f)
             }
         }
     }

@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -48,6 +47,7 @@ import app.pano.launcher.R
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.Settings
 import app.pano.launcher.settings.ThemeMode
+import app.pano.launcher.settings.ThemeTextSize
 import app.pano.launcher.settings.VisualTheme
 import app.pano.launcher.ui.theme.Corner
 import app.pano.launcher.ui.theme.LocalPano
@@ -77,8 +77,8 @@ private val PanoramaCardShape = GenericShape { s, _ ->
     moveTo(d, 0f); lineTo(s.width, 0f); lineTo(s.width - d, s.height); lineTo(0f, s.height); close()
 }
 
-/** Kartların altındaki sabit satırlar: ad, durum/düğme, sayfa çizgileri, gündüz/gece. */
-private val BelowCards = 236.dp
+/** Kartların altındaki sabit satırlar: ad, durum/düğme, sayfa çizgileri, gündüz/gece, yazı boyutu. */
+private val BelowCards = 312.dp
 
 /** Yandaki kartların boyu ve parlaklığı (ortadakine göre). */
 private val PageGap = 20.dp
@@ -195,6 +195,15 @@ fun ThemePicker(modifier: Modifier = Modifier) {
                             Settings.update { it.copy(theme = ThemeMode.entries[i]) }
                         }, Modifier.width(400.dp))
                     }
+                }
+            }
+            // Seçili temanın yazı boyutu; orta ekranla birlikte sürücü göstergesine de gider.
+            Row(Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Yazı boyutu", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                    Segmented(ThemeTextSize.entries.filter { it <= style.look.maxTextSize }.map { it.label }, style.textSize.ordinal, { i ->
+                        Settings.update { it.withTextSize(ThemeTextSize.entries[i]) }
+                    }, Modifier.width(400.dp))
                 }
             }
         }

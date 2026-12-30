@@ -16,7 +16,7 @@ enum class LayoutStyle { Pano, CarPlay, Ufuk }
  * sırayla dizilir. [nightOnly] temaların yalnızca gece hâli ve kendi gece haritası var; gündüz/gece
  * seçimi ve harita stilleri onlarda gösterilmez.
  */
-enum class VisualTheme(val label: String, val layout: LayoutStyle, val nightOnly: Boolean = false) {
+enum class VisualTheme(val label: String, val layout: LayoutStyle, val nightOnly: Boolean = false, val maxTextSize: ThemeTextSize = ThemeTextSize.Huge) {
     Ufuk("Ufuk", LayoutStyle.Ufuk),
     Horizon("Gece Ufku", LayoutStyle.Ufuk, nightOnly = true),
     Panorama("Panoramik", LayoutStyle.Ufuk, nightOnly = true),
@@ -25,7 +25,8 @@ enum class VisualTheme(val label: String, val layout: LayoutStyle, val nightOnly
     Titan("Titan", LayoutStyle.Ufuk, nightOnly = true),
     /** Kutusuz, ince rakamlı; kayıtlı seçim bozulmasın diye adı Clear (eski Okunaklı). */
     Clear("Sade", LayoutStyle.Ufuk),
-    CarPlay("CarPlay", LayoutStyle.CarPlay),
+    /** Kartları dar: en büyük yazı sığmıyor. */
+    CarPlay("CarPlay", LayoutStyle.CarPlay, maxTextSize = ThemeTextSize.Large),
     Classic("Klasik", LayoutStyle.Pano);
 
     companion object {
@@ -70,6 +71,13 @@ enum class MapTextSize(val label: String, val scale: Float) {
     Huge("Çok büyük", 1.5f),
 }
 
+/** Temanın yazı boyutu. [scale] hem Pano'nun ekranına hem göstergeye uygulanır; her tema kendi seçimini hatırlar. */
+enum class ThemeTextSize(val label: String, val scale: Float) {
+    Normal("Normal", 1f),
+    Large("Büyük", 1.15f),
+    Huge("Çok büyük", 1.3f),
+}
+
 /** Pano navigasyonunda rota çizgisinin rengi: dış kenar ve iç çizgi. */
 enum class RouteColor(val label: String, val casing: String, val line: String) {
     Blue("Mavi", "#0B3D91", "#2F8CFF"),
@@ -110,8 +118,15 @@ data class StyleSettings(
     val mapContrast: MapContrast = MapContrast.Normal,
     val mapText: MapTextSize = MapTextSize.Normal,
     val routeColor: RouteColor = RouteColor.Blue,
+    /** Normal'den farklı seçilen temalar. */
+    val textSizes: Map<VisualTheme, ThemeTextSize> = emptyMap(),
 ) {
     val layout: LayoutStyle get() = look.layout
+    /** Seçili temanın yazı boyutu. */
+    val textSize: ThemeTextSize get() = minOf(textSizes[look] ?: ThemeTextSize.Normal, look.maxTextSize)
+
+    fun withTextSize(size: ThemeTextSize): StyleSettings =
+        copy(textSizes = if (size == ThemeTextSize.Normal) textSizes - look else textSizes + (look to size))
 }
 
 val LocalStyle = compositionLocalOf { StyleSettings() }
@@ -122,6 +137,7 @@ val LocalStyle = compositionLocalOf { StyleSettings() }
 object Settings {
     private const val PREFS = "pano_style"
     private const val THEME = "visualTheme"
+    private const val TEXT_SIZE = "textSize_"
 
     /** Kaldırılan ayarların anahtarları; ilk kayıtta silinir. */
     private val obsolete = listOf("layout", "look", "dock", "accent", "font")
@@ -151,6 +167,8 @@ object Settings {
             mapContrast = enumOr(p.getString("mapContrast", null), d.mapContrast),
             mapText = enumOr(p.getString("mapText", null), d.mapText),
             routeColor = enumOr(p.getString("routeColor", null), d.routeColor),
+            textSizes = VisualTheme.entries.associateWith { enumOr(p.getString(TEXT_SIZE + it.name, null), ThemeTextSize.Normal) }
+                .filterValues { it != ThemeTextSize.Normal },
         )
     }
 
@@ -174,6 +192,7 @@ object Settings {
             ?.putString("mapContrast", s.mapContrast.name)
             ?.putString("mapText", s.mapText.name)
             ?.putString("routeColor", s.routeColor.name)
+            ?.apply { VisualTheme.entries.forEach { putString(TEXT_SIZE + it.name, (s.textSizes[it] ?: ThemeTextSize.Normal).name) } }
             ?.apply { obsolete.forEach { remove(it) } }
             ?.apply()
     }

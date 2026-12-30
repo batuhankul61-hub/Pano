@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -251,7 +250,7 @@ private fun Core(v: VehicleState, driving: Boolean, modifier: Modifier) {
                 )
                 Text(
                     main.title?.let { "% · $it" } ?: main.unit, color = if (main.charging) Accent.Green else Gold, fontSize = 20.sp, lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, maxScale = 1f,
                     // Şarj yazısı rakam sütunundan geniş; levha burada genişlediği için taşabilir.
                     modifier = Modifier.wrapContentWidth(unbounded = true),
                 )
@@ -263,15 +262,15 @@ private fun Core(v: VehicleState, driving: Boolean, modifier: Modifier) {
         // Anlık güç ve ortalama tüketim; şarjda güç hızın altındaki satırda yazar.
         Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             powerText(v.powerKw)?.let {
-                Text(it, color = if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(it, color = if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, maxScale = 1.1f)
             }
-            averageText(v)?.let { Text(it, color = c.secondary, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+            averageText(v)?.let { Text(it, color = c.secondary, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, maxScale = 1.1f) }
         }
         // Vites sırası yerine tek harf var; altta batarya: dolu dilimler altın, azalınca kırmızı.
         Row(Modifier.fillMaxWidth().padding(horizontal = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             val percent = v.batteryPercent
             val low = (percent ?: 100) <= 15
-            Text(percent?.let { "%$it" } ?: "%–", color = if (low) Color(0xFFFF5A4D) else c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
+            Text(percent?.let { "%$it" } ?: "%–", color = if (low) Color(0xFFFF5A4D) else c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxScale = 1.1f, modifier = Modifier.width(72.dp))
             Canvas(Modifier.weight(1f).height(16.dp)) {
                 val count = 20
                 val gap = 4.dp.toPx()

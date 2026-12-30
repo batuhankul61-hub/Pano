@@ -49,7 +49,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -1329,7 +1328,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, autoFocus: Bo
                 value = query,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = c.text, fontSize = 21.sp, fontWeight = FontWeight.Medium),
+                textStyle = androidx.compose.ui.text.TextStyle(color = c.text, fontSize = 21.sp * LocalTextScale.current, fontWeight = FontWeight.Medium),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(linkColor()),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
@@ -1665,12 +1664,12 @@ private fun ClockWidget(modifier: Modifier) {
         Column(Modifier.weight(1f)) {
             Text(
                 SimpleDateFormat("EEEE", tr).format(date).uppercase(tr),
-                color = Accent.Red, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                color = Accent.Red, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false,
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(SimpleDateFormat("d", tr).format(date), color = c.text, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
                 Text(
-                    SimpleDateFormat("MMMM", tr).format(date), color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                    SimpleDateFormat("MMMM", tr).format(date), color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 8.dp, bottom = 7.dp),
                 )
             }
@@ -2073,7 +2072,7 @@ private fun ConsumptionWidget(modifier: Modifier) {
             Icon(PanoIcons.Bolt, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
         }
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
-            Text("Tüketim", color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text("Tüketim", color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Değerin hangi pencereye ait olduğu; önizlemede açıkça "Önizleme".
             val scope = when {
                 v.isPreview -> "Önizleme"
@@ -2082,7 +2081,7 @@ private fun ConsumptionWidget(modifier: Modifier) {
                 else -> null
             }
             if (scope != null) {
-                Text(scope, color = c.secondary.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
+                Text(scope, color = c.secondary.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         powerText(v.powerKw)?.let {

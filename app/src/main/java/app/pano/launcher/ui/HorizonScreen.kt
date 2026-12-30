@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -129,7 +128,7 @@ internal fun HorizonHome(endInset: Float, modifier: Modifier) {
         ) { CarFromBehind(lights = driving, modifier = Modifier.size(CarWidth * 1.6f, CarHeight * 1.12f)) }
 
         // Sol üst: sürüşte hız, park halinde batarya. Uyarı ve önizleme etiketleri ufkun hemen altında.
-        SkyVehicle(v, driving, Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 18.dp).width(440.dp))
+        SkyVehicle(v, driving, Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 18.dp).width(500.dp))
         Column(
             Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = HorizonY + 20.dp).width(420.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

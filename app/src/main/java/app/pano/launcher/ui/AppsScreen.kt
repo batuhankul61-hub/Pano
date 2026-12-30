@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -99,7 +98,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             if (query.isEmpty()) Text("Uygulama ara", color = colors.secondary, fontSize = 22.sp)
             BasicTextField(
                 value = query, onValueChange = onChange, singleLine = true,
-                textStyle = TextStyle(color = colors.text, fontSize = 22.sp),
+                textStyle = TextStyle(color = colors.text, fontSize = 22.sp * LocalTextScale.current),
                 cursorBrush = SolidColor(colors.text),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth(),

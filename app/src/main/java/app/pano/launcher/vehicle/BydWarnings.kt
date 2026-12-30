@@ -13,7 +13,8 @@ import android.util.Log
  * Başka dolu değerler tanınmayan koddur: göstergeyi kapatmaz, yalnızca ekrana yazılır ([Reading.notices]).
  *
  * `LOW_POWER_BATTERY_WARN_LIGHT` bilerek [LAMPS] dışında: v155'te araç %100 doluyken "yanık" okunup haritayı kapatıyordu.
- * Batarya düşük uyarısı gerçek şarj yüzdesine ([LOW_SOC]) bağlıdır.
+ * Batarya düşük uyarısı gerçek şarj yüzdesine ([LOW_SOC]) bağlıdır ve haritayı KAPATMAZ, yalnızca yazılır: düşük şarjla
+ * istasyona giderken harita en çok o zaman gerekir (kullanıcı kararı, 30.12.2026).
  * Sesli uyarı (`INSTRUMENT_ALARM_BUZZLE_STATE`) bilerek yok:
  * geri vites / park sensörü sesinde de açılıyor olabilir.
  */
@@ -85,8 +86,8 @@ internal object BydWarnings {
     }
 
     /**
-     * [critical] göstergeyi araca geri verdirir; [notices] yalnızca ekranda yazar (tanınmayan kod, doğrulanamayan batarya
-     * ışığı). [readable] false ise araç hiçbir ikaz sinyalini vermiyor (uyarı yok demek DEĞİL).
+     * [critical] göstergeyi araca geri verdirir; [notices] yalnızca ekranda yazar (düşük şarj, tanınmayan kod, doğrulanamayan
+     * batarya ışığı). [readable] false ise araç hiçbir ikaz sinyalini vermiyor (uyarı yok demek DEĞİL).
      */
     data class Reading(val critical: List<Signal>, val notices: List<Signal>, val readable: Boolean)
 
@@ -132,7 +133,7 @@ internal object BydWarnings {
         // Batarya düşük kararını yalnızca gerçek yüzde verir; ışık, yüzde okunamıyorsa ekrana yazılır.
         val percent = soc?.takeIf { it in 1..100 }
         if (percent != null) {
-            if (percent <= LOW_SOC) critical += Signal("Batarya düşük", SOC_FIELD, percent)
+            if (percent <= LOW_SOC) notices.add(0, Signal("Batarya düşük", SOC_FIELD, percent))
         } else {
             val raw = read(LOW_BATTERY_LAMP)
             if (lampOn(raw) == true) notices += Signal("Batarya düşük ışığı (yüzde okunamıyor)", LOW_BATTERY_LAMP, raw)

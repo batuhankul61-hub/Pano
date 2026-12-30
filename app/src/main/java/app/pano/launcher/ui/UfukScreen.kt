@@ -53,7 +53,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -517,12 +516,12 @@ private fun EnergyLine(v: VehicleState, onMap: Boolean) {
     Row(ground, verticalAlignment = Alignment.CenterVertically) {
         Icon(PanoIcons.Bolt, contentDescription = null, tint = c.secondary, modifier = Modifier.size(24.dp))
         if (power != null) Text(
-            power, color = if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+            power, color = if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxScale = 1.1f,
             // Sabit en: rakam değiştikçe yanındaki ortalama kıpırdamaz.
             maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp).widthIn(min = 104.dp),
         )
         if (average != null) Text(
-            average, color = c.secondary, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+            average, color = c.secondary, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, maxScale = 1.1f,
             modifier = Modifier.padding(start = 8.dp),
         )
     }

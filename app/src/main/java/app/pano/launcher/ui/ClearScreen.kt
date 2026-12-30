@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,10 +63,10 @@ import app.pano.launcher.weather.WeatherHub
  */
 
 /** Sol sütunun eni; kartlar onun sağından açılır. */
-internal val ClearColumnWidth = 540.dp
-internal val ClearBarHeight = 160.dp
+internal val ClearColumnWidth = 600.dp
+internal val ClearBarHeight = 168.dp
 
-private val Side = 68.dp
+private val Side = 60.dp
 /** Azalan şarj ve hız aşımı; iki zeminde de seçilen kırmızılar. */
 private val WarnDark = Color(0xFFFF5A4D)
 private val WarnLight = Color(0xFFC40012)
@@ -84,8 +83,8 @@ private fun Big(text: String, size: TextUnit, color: Color, modifier: Modifier =
 }
 
 @Composable
-private fun Label(text: String, modifier: Modifier = Modifier, size: TextUnit = 30.sp, color: Color = LocalPano.current.secondary) {
-    Text(text, color = color, fontSize = size, lineHeight = size * 1.25f, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+private fun Label(text: String, modifier: Modifier = Modifier, size: TextUnit = 36.sp, color: Color = LocalPano.current.secondary, lines: Int = 1) {
+    Text(text, color = color, fontSize = size, lineHeight = size * 1.25f, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }
 
 @Composable
@@ -114,7 +113,7 @@ internal fun ClearHome(endInset: Float, bottomInset: Float, onHeaderHeight: (Int
         return
     }
     Row(modifier.background(c.background)) {
-        Column(Modifier.width(ClearColumnWidth).fillMaxHeight().padding(start = Side, top = 44.dp, bottom = 24.dp)) {
+        Column(Modifier.width(ClearColumnWidth).fillMaxHeight().padding(start = Side, top = 28.dp, bottom = 16.dp)) {
             TopBlock(v, driving, Modifier.fillMaxWidth())
             Spacer(Modifier.weight(1f))
             RangeBlock(v, driving, Modifier.fillMaxWidth())
@@ -138,15 +137,15 @@ private fun TopBlock(v: VehicleState, driving: Boolean, modifier: Modifier) {
         if (driving) {
             val main = mainReadout(v, true)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Big(main.text ?: "–", 116.sp, when { main.text == null -> c.tertiary; main.over -> warn(); else -> c.text }, Modifier.alignByBaseline())
-                Label("km/sa", Modifier.alignByBaseline().padding(start = 14.dp), size = 32.sp)
+                Big(main.text ?: "–", 140.sp, when { main.text == null -> c.tertiary; main.over -> warn(); else -> c.text }, Modifier.alignByBaseline())
+                Label("km/sa", Modifier.alignByBaseline().padding(start = 14.dp), size = 38.sp)
                 Spacer(Modifier.width(24.dp))
                 main.limit?.let { SpeedLimitSign(it, 84.dp) }
             }
-            Label(listOfNotNull(shownGear(v, true)?.name, clock, air.ifEmpty { null }).joinToString(" · "), Modifier.padding(top = 10.dp), size = 32.sp)
+            Label(listOfNotNull(shownGear(v, true)?.name, clock, air.ifEmpty { null }).joinToString(" · "), Modifier.padding(top = 8.dp), size = 36.sp, lines = 2)
         } else {
-            Big(clock, 116.sp, c.text)
-            if (air.isNotEmpty()) Label(air, Modifier.padding(top = 10.dp), size = 34.sp)
+            Big(clock, 140.sp, c.text)
+            if (air.isNotEmpty()) Label(air, Modifier.padding(top = 8.dp), size = 40.sp)
         }
     }
 }
@@ -162,8 +161,8 @@ private fun RangeBlock(v: VehicleState, driving: Boolean, modifier: Modifier) {
         val title = if (charge != null) mainReadout(v, false).title ?: "Kablo takılı" else "Kalan menzil"
         Label(if (v.isPreview) "$title · Önizleme" else title)
         Row(Modifier.padding(top = 4.dp)) {
-            Big(v.rangeKm?.toString() ?: "–", 84.sp, when { v.rangeKm == null -> c.tertiary; low -> warn(); else -> c.text }, Modifier.alignByBaseline())
-            Label("km", Modifier.alignByBaseline().padding(start = 12.dp), size = 34.sp)
+            Big(v.rangeKm?.toString() ?: "–", 112.sp, when { v.rangeKm == null -> c.tertiary; low -> warn(); else -> c.text }, Modifier.alignByBaseline())
+            Label("km", Modifier.alignByBaseline().padding(start = 12.dp), size = 42.sp)
         }
         val energy = (
             if (charge != null) listOf(
@@ -186,14 +185,14 @@ private fun MusicBlock(modifier: Modifier, line: Boolean = false) {
             Modifier.fillMaxWidth().trackSwipe().clickable(role = Role.Button, onClickLabel = "Şimdi çalıyor") { openMusic(context) }
                 .padding(top = if (line) 26.dp else 0.dp),
         ) {
-            Text(p.displayTitle, color = c.text, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (p.displaySubtitle.isNotBlank()) Label(p.displaySubtitle, size = 28.sp)
+            Text(p.displayTitle, color = c.text, fontSize = 38.sp, lineHeight = 46.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (p.displaySubtitle.isNotBlank()) Label(p.displaySubtitle, size = 32.sp)
         }
         // Simgeler yazıyla aynı hizadan başlar: ilk düğmenin dokunma payı sola taşar.
         Row(Modifier.padding(top = 6.dp).offset(x = (-20).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            RoundIconButton(PanoIcons.Previous, if (p.radio != null) "Önceki istasyon" else "Önceki", { MediaHub.previous() }, Color.Transparent, c.text, size = 80.dp, iconSize = 40.dp)
-            RoundIconButton(if (p.isPlaying) PanoIcons.Pause else PanoIcons.Play, if (p.isPlaying) "Duraklat" else "Çal", { MediaHub.playPause() }, Color.Transparent, c.text, size = 80.dp, iconSize = 44.dp)
-            RoundIconButton(PanoIcons.Next, if (p.radio != null) "Sonraki istasyon" else "Sonraki", { MediaHub.next() }, Color.Transparent, c.text, size = 80.dp, iconSize = 40.dp)
+            RoundIconButton(PanoIcons.Previous, if (p.radio != null) "Önceki istasyon" else "Önceki", { MediaHub.previous() }, Color.Transparent, c.text, size = 88.dp, iconSize = 50.dp)
+            RoundIconButton(if (p.isPlaying) PanoIcons.Pause else PanoIcons.Play, if (p.isPlaying) "Duraklat" else "Çal", { MediaHub.playPause() }, Color.Transparent, c.text, size = 88.dp, iconSize = 56.dp)
+            RoundIconButton(PanoIcons.Next, if (p.radio != null) "Sonraki istasyon" else "Sonraki", { MediaHub.next() }, Color.Transparent, c.text, size = 88.dp, iconSize = 50.dp)
         }
     }
 }
@@ -225,17 +224,17 @@ private fun RouteBlock(session: NavSession?) {
     val r = rememberRouteBrief(session)
     val turn = r.headline != null
     Row(
-        Modifier.fillMaxWidth().height(if (turn) 152.dp else 96.dp).clip(RoundedCornerShape(48.dp)).background(c.glass)
+        Modifier.fillMaxWidth().height(if (turn) 176.dp else 108.dp).clip(RoundedCornerShape(48.dp)).background(c.glass)
             .clickable(role = Role.Button, onClickLabel = "Navigasyon", onClick = r.onOpen).padding(start = 40.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val size = if (turn) 68.dp else 36.dp
+        val size = if (turn) 84.dp else 44.dp
         if (r.bitmap != null) Image(r.bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size))
         else Icon(r.icon ?: PanoIcons.Navigation, contentDescription = null, tint = if (turn) c.text else c.secondary, modifier = Modifier.size(size))
         Column(Modifier.weight(1f).padding(start = 22.dp)) {
-            if (r.headline != null) Text(r.headline, color = c.text, fontSize = 46.sp, lineHeight = 52.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Label(r.title, size = 30.sp, color = if (turn) c.secondary else c.text)
-            if (r.trip != null) Label(r.trip, size = 24.sp)
+            if (r.headline != null) Text(r.headline, color = c.text, fontSize = 52.sp, lineHeight = 58.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Label(r.title, size = 34.sp, color = if (turn) c.secondary else c.text)
+            if (r.trip != null) Label(r.trip, size = 28.sp)
         }
         if (r.onStop != null) RoundIconButton(PanoIcons.Close, "Rotayı bitir", r.onStop, c.raised, c.text, size = 84.dp, iconSize = 36.dp)
     }
@@ -271,10 +270,10 @@ private fun RowScope.ClearKey(icon: ImageVector, label: String, active: Boolean,
             .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(48.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(58.dp))
         Text(
-            label, color = fg, fontSize = if (LocalPortrait.current) 22.sp else 27.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
-            modifier = Modifier.padding(top = 8.dp).clearAndSetSemantics {},
+            label, color = fg, fontSize = if (LocalPortrait.current) 24.sp else 31.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {},
         )
     }
 }

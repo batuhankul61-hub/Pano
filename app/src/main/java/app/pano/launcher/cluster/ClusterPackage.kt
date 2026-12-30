@@ -80,6 +80,7 @@ object ClusterPackage {
                     .onFailure { if (_active.value || n == 1) Log.w(TAG, "yazılamadı: $it") }.isSuccess
                 if (ok != _active.value) Log.i(TAG, "paket etkin=$ok")
                 _active.value = ok
+                if (ok) runCatching { readChoice(app, dir) }.onFailure { Log.w(TAG, "menü seçimi okunamadı: $it") }
                 delay(if (ok) WRITE_MS else IDLE_MS)
             }
         }
@@ -108,9 +109,45 @@ object ClusterPackage {
     private fun current(context: Context, n: Int): String {
         val music = MediaHub.state.value?.takeIf { it.isPlaying }
         return json(
-            n, packageTheme(Settings.state.value.look), ClusterMap.status.value.phase == ClusterMap.Phase.Shown, isDay(context),
+            n, if (bydLook(context) == Settings.state.value.look.name) BYD else packageTheme(Settings.state.value.look), ClusterMap.status.value.phase == ClusterMap.Phase.Shown, isDay(context),
             ClusterNav.guideOf(PanoNav.state.value, NavHub.state.value), music?.title, music?.artist,
+            textPercent = Math.round(Settings.state.value.textSize.scale * 100),
         )
+    }
+
+    // ── Direksiyondaki tema menüsü ──
+    // Paket seçimi `secim.json`'a yazar ({"n":"…","tema":"Titan"}); her seçim bir kez uygulanır. Araçta yazabildiği HENÜZ DOĞRULANMADI:
+    // yazamazsa seçim yalnızca göstergede kalır.
+
+    private const val BYD = "BYD"
+    private const val CHOICE_PREFS = "pano_cluster_choice"
+
+    internal data class Choice(val id: String, val theme: String)
+
+    /** Yarım, bozuk ya da tanınmayan temalı dosya null. */
+    internal fun parseChoice(text: String): Choice? {
+        if (text.length > 200) return null
+        val o = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        val theme = o.optString("tema")
+        val id = o.optString("n")
+        return if (id.isNotEmpty() && (theme == BYD || VisualTheme.entries.any { packageTheme(it) == theme })) Choice(id, theme) else null
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(CHOICE_PREFS, Context.MODE_PRIVATE)
+
+    /** Menüden BYD'nin kendi ekranı seçildiyse o andaki Pano teması; Pano'da başka tema seçilince geçersiz kalır. */
+    private fun bydLook(context: Context): String? = prefs(context).getString("byd", null)
+
+    private fun readChoice(context: Context, dir: File) {
+        val file = File(dir, "secim.json")
+        if (!file.isFile) return
+        val choice = parseChoice(file.readText()) ?: return
+        val p = prefs(context)
+        if (p.getString("n", null) == choice.id) return
+        val look = VisualTheme.entries.firstOrNull { packageTheme(it) == choice.theme }
+        Log.i(TAG, "direksiyon menüsünden tema: ${choice.theme}")
+        p.edit().putString("n", choice.id).putString("byd", if (look == null) Settings.state.value.look.name else null).apply()
+        if (look != null && look != Settings.state.value.look) Settings.update { it.copy(look = look) }
     }
 
     /** Paketteki tema adı. `Clear` (Sade) `gosterge-modlar` dalındaki paketle geldi; daha eski paket onu tanımaz, önceki temada kalır. */
@@ -123,12 +160,14 @@ object ClusterPackage {
         check(tmp.renameTo(File(dir, "durum.json"))) { "dosya yerine geçemedi" }
     }
 
-    internal fun json(n: Int, theme: String, map: Boolean, day: Boolean, guide: ClusterGuide?, title: String?, artist: String?): String =
+    internal fun json(n: Int, theme: String, map: Boolean, day: Boolean, guide: ClusterGuide?, title: String?, artist: String?, textPercent: Int = 100): String =
         JSONObject().apply {
             put("s", n)
             put("tema", theme)
             put("harita", map)
             put("gunduz", day)
+            // Yazı boyutu yüzdesi (100, 115, 130); eski paket okumaz.
+            put("yazi", textPercent)
             if (guide != null) put("yon", JSONObject().put("ok", guide.icon).put("mesafe", guide.distance.take(12)).put("yol", guide.road.take(60)))
             if (!title.isNullOrBlank()) put("muzik", JSONObject().put("ad", title.take(80)).put("kisi", artist.orEmpty().take(80)))
         }.toString()
