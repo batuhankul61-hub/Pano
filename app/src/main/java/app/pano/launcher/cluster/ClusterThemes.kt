@@ -348,13 +348,13 @@ private fun CarPlaySkin(d: ClusterData, c: PanoColors) {
     }
 }
 
-/** Okunaklı: solda düz zemin üstünde çok büyük, kalın hız; altında vites ve yön. */
+/** Sade: solda düz zemin üstünde büyük, ince hız; altında vites ve yön. */
 @Composable
 private fun ClearSkin(d: ClusterData, c: PanoColors, a: Color) {
     Art { fade(c.background, 380, 480) }
-    Speed(d, c, 150, FontWeight.Bold, c.text, Modifier.at(64, 96))
-    Gears(d, a, c.tertiary, 40.sp, 26, Modifier.at(68, 258))
-    Info(d, c, a, c.text, 330, Modifier.at(64, 312), size = 44, weight = FontWeight.Bold, sub = c.text)
+    Speed(d, c, 140, FontWeight.Light, c.secondary, Modifier.at(64, 100))
+    Gears(d, a, c.tertiary, 34.sp, 26, Modifier.at(68, 258))
+    Info(d, c, a, c.text, 330, Modifier.at(64, 312), size = 40, sub = c.secondary)
 }
 
 /** Klasik: siyah zemin, koyu kartlar; ortada ince hız, solda yön/müzik, sağda harita kartı. */

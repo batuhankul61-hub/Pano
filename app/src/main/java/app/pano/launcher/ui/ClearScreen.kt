@@ -1,12 +1,10 @@
 package app.pano.launcher.ui
 
-import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,10 +30,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -47,66 +45,47 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.pano.launcher.Launch
 import app.pano.launcher.Screen
 import app.pano.launcher.media.MediaHub
 import app.pano.launcher.navigation.NavPhase
 import app.pano.launcher.navigation.NavSession
 import app.pano.launcher.navigation.PanoNav
 import app.pano.launcher.ui.theme.LocalPano
-import app.pano.launcher.ui.theme.activeColor
-import app.pano.launcher.ui.theme.onActiveColor
-import app.pano.launcher.vehicle.ChargeState
 import app.pano.launcher.vehicle.ClimateState
 import app.pano.launcher.vehicle.VehicleHub
 import app.pano.launcher.vehicle.VehicleState
 import app.pano.launcher.vehicle.decimal
+import app.pano.launcher.weather.WeatherHub
 
 /*
- * Okunaklı (tasarım: Gemini): tek amacı kolay kullanım ve okunabilirlik. İnce çizgi, süs ve küçük yazı yok;
- * kalan km en büyük bilgi, düğmelerin hepsinin adı yazılı, en altta boydan boya şarj barı. Gündüzü siyah-beyaz
- * ve lacivert, gecesi siyah-beyaz ve sarı. Bu ekranda 24 birimden küçük bilgi yazısı kullanma (harita atfı hariç).
+ * Sade: siyah zemin, ince rakam, kutu yok (Batuhan'ın üç alternatif arasından seçtiği tasarım, 30.12.2026). Solda saat,
+ * kalan menzil ve çalan parça; sağda sola doğru zemine karışan harita ve üstünde arama; altta adı yazılı altı düğme.
+ * Bu ekranda şarj barı yok: batarya sürücü göstergesinin altındadır. Kayıtlı tema seçimi bozulmasın diye enum adı Clear.
  */
 
 /** Sol sütunun eni; kartlar onun sağından açılır. */
-internal val ClearColumnWidth = 640.dp
-internal val ClearBarHeight = 132.dp
-internal val ClearPortraitBarHeight = 252.dp
-internal val ClearChargeHeight = 60.dp
-/** Açılan ortak kartlarda yazı büyütmesi. */
-internal const val ClearCardText = 1.2f
+internal val ClearColumnWidth = 540.dp
+internal val ClearBarHeight = 160.dp
 
-private val Gap = 14.dp
-private val Block = RoundedCornerShape(24.dp)
+private val Side = 68.dp
 /** Azalan şarj ve hız aşımı; iki zeminde de seçilen kırmızılar. */
 private val WarnDark = Color(0xFFFF5A4D)
 private val WarnLight = Color(0xFFC40012)
-/** Hafif uyarı (açık cam, yavaş hava kaçağı); üstüne siyah yazılır. */
-private val Minor = Color(0xFFFF9F0A)
-/** Şarj ve geri kazanım. */
-private val GoodDark = Color(0xFF3DDC68)
-private val GoodLight = Color(0xFF007A2B)
 
 @Composable private fun warn() = if (LocalPano.current.isDark) WarnDark else WarnLight
-@Composable private fun good() = if (LocalPano.current.isDark) GoodDark else GoodLight
 
-@Composable
-private fun Modifier.block(): Modifier {
-    val c = LocalPano.current
-    return clip(Block).background(c.card).border(3.dp, c.hairline, Block)
-}
-
+/** Büyük ince rakam. */
 @Composable
 private fun Big(text: String, size: TextUnit, color: Color, modifier: Modifier = Modifier) {
     Text(
-        text, color = color, fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold, letterSpacing = (-size.value * 0.03f).sp,
+        text, color = color, fontSize = size, lineHeight = size, fontWeight = FontWeight.Light, letterSpacing = (-size.value * 0.02f).sp,
         maxLines = 1, softWrap = false, modifier = modifier, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
     )
 }
 
 @Composable
-private fun Label(text: String, modifier: Modifier = Modifier, size: TextUnit = 26.sp, color: Color = LocalPano.current.secondary) {
-    Text(text, color = color, fontSize = size, lineHeight = size * 1.2f, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = modifier)
+private fun Label(text: String, modifier: Modifier = Modifier, size: TextUnit = 30.sp, color: Color = LocalPano.current.secondary) {
+    Text(text, color = color, fontSize = size, lineHeight = size * 1.25f, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }
 
 @Composable
@@ -122,271 +101,180 @@ internal fun ClearHome(endInset: Float, bottomInset: Float, onHeaderHeight: (Int
 
     if (LocalPortrait.current) {
         Column(modifier.background(c.background)) {
-            Column(
-                Modifier.fillMaxWidth().onSizeChanged { onHeaderHeight(it.height) }.padding(Gap),
-                verticalArrangement = Arrangement.spacedBy(Gap),
+            Row(
+                Modifier.fillMaxWidth().onSizeChanged { onHeaderHeight(it.height) }.padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(40.dp),
             ) {
-                Row(Modifier.fillMaxWidth().height(230.dp), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    RangeBlock(v, Modifier.weight(1f).fillMaxHeight())
-                    SpeedBlock(v, driving, Modifier.weight(0.85f).fillMaxHeight(), narrow = true)
-                }
-                EnergyTiles(v, Modifier.fillMaxWidth().height(136.dp))
+                TopBlock(v, driving, Modifier.weight(1f))
+                RangeBlock(v, driving, Modifier.weight(1f))
             }
-            ClearMap(v, session, framed, endInset, bottomInset, Modifier.weight(1f).fillMaxWidth())
+            ClearMap(v, session, framed, endInset, bottomInset, faded = false, Modifier.weight(1f).fillMaxWidth())
+            MusicBlock(Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 20.dp))
         }
         return
     }
     Row(modifier.background(c.background)) {
-        Column(Modifier.width(ClearColumnWidth).fillMaxHeight().padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
-            RangeBlock(v, Modifier.fillMaxWidth().weight(1f))
-            SpeedBlock(v, driving, Modifier.fillMaxWidth().weight(0.92f))
-            EnergyTiles(v, Modifier.fillMaxWidth().height(144.dp))
+        Column(Modifier.width(ClearColumnWidth).fillMaxHeight().padding(start = Side, top = 44.dp, bottom = 24.dp)) {
+            TopBlock(v, driving, Modifier.fillMaxWidth())
+            Spacer(Modifier.weight(1f))
+            RangeBlock(v, driving, Modifier.fillMaxWidth())
+            Spacer(Modifier.weight(1f))
+            MusicBlock(Modifier.fillMaxWidth().padding(end = 28.dp), line = true)
         }
-        ClearMap(v, session, framed, endInset, bottomInset, Modifier.weight(1f).fillMaxHeight())
+        ClearMap(v, session, framed, endInset, bottomInset, faded = true, Modifier.weight(1f).fillMaxHeight())
     }
 }
 
-// ───────────────────────── Bilgi blokları ─────────────────────────
+// ───────────────────────── Sol sütun ─────────────────────────
 
-/** Kalan km: ekranın en büyük bilgisi. */
+/** Dururken saat, sürüşte hız (saat alt satıra iner). Saate dokununca hızlı ayarlar açılır. */
 @Composable
-private fun RangeBlock(v: VehicleState, modifier: Modifier) {
+private fun TopBlock(v: VehicleState, driving: Boolean, modifier: Modifier) {
     val c = LocalPano.current
-    val low = (v.batteryPercent ?: 100) <= 15
-    Column(modifier.block().padding(horizontal = 28.dp, vertical = 14.dp), verticalArrangement = Arrangement.Center) {
-        // Önizlemedeki menzil örnek değerdir; etiket bunu söyler.
-        Label(if (v.isPreview) "KALAN · Önizleme" else "KALAN", size = 32.sp)
-        Row {
-            Big(
-                v.rangeKm?.toString() ?: "–", if (LocalPortrait.current) 140.sp else 172.sp,
-                when { v.rangeKm == null -> c.tertiary; low -> warn(); else -> c.text }, Modifier.alignByBaseline(),
-            )
-            Big("km", 64.sp, c.text, Modifier.alignByBaseline().padding(start = 14.dp))
+    val weather by WeatherHub.state.collectAsState()
+    val air = listOfNotNull(outsideTemp(v)?.let { "$it°" }, weather?.description).joinToString(" · ")
+    val clock = clockText()
+    Column(modifier.clickable(role = Role.Button, onClickLabel = "Hızlı ayarlar") { toggleQuick() }) {
+        if (driving) {
+            val main = mainReadout(v, true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Big(main.text ?: "–", 116.sp, when { main.text == null -> c.tertiary; main.over -> warn(); else -> c.text }, Modifier.alignByBaseline())
+                Label("km/sa", Modifier.alignByBaseline().padding(start = 14.dp), size = 32.sp)
+                Spacer(Modifier.width(24.dp))
+                main.limit?.let { SpeedLimitSign(it, 84.dp) }
+            }
+            Label(listOfNotNull(shownGear(v, true)?.name, clock, air.ifEmpty { null }).joinToString(" · "), Modifier.padding(top = 10.dp), size = 32.sp)
+        } else {
+            Big(clock, 116.sp, c.text)
+            if (air.isNotEmpty()) Label(air, Modifier.padding(top = 10.dp), size = 34.sp)
         }
     }
 }
 
-/** Hız ve vites; park hâlinde şarj olurken yerini şarj gücü ve kalan süre alır (yüzde en alttaki barda). */
+/** Kalan menzil, altında anlık güç ve ortalama tüketim. Park hâlinde şarj olurken üst satır şarjın durumunu söyler. */
 @Composable
-private fun SpeedBlock(v: VehicleState, driving: Boolean, modifier: Modifier, narrow: Boolean = false) {
+private fun RangeBlock(v: VehicleState, driving: Boolean, modifier: Modifier) {
     val c = LocalPano.current
     val charge = v.charge?.takeIf { it.isActive && !driving }
-    if (charge != null) {
-        Column(modifier.block().padding(horizontal = 28.dp, vertical = 14.dp), verticalArrangement = Arrangement.Center) {
-            Label(chargeTitle(charge), size = 32.sp, color = if (charge.flowing) good() else c.text)
-            Big(charge.powerKw?.takeIf { charge.flowing }?.let { "${decimal(it)} kW" } ?: "–", if (narrow) 64.sp else 92.sp, c.text, Modifier.padding(top = 6.dp))
-            charge.remainingMin?.takeIf { charge.flowing && it > 0 }?.let {
-                Label("${durationText(it)} kaldı", Modifier.padding(top = 6.dp), size = if (narrow) 26.sp else 34.sp, color = c.text)
-            }
+    val low = (v.batteryPercent ?: 100) <= 15
+    Column(modifier) {
+        // Önizlemedeki menzil örnek değerdir; etiket bunu söyler.
+        val title = if (charge != null) mainReadout(v, false).title ?: "Kablo takılı" else "Kalan menzil"
+        Label(if (v.isPreview) "$title · Önizleme" else title)
+        Row(Modifier.padding(top = 4.dp)) {
+            Big(v.rangeKm?.toString() ?: "–", 84.sp, when { v.rangeKm == null -> c.tertiary; low -> warn(); else -> c.text }, Modifier.alignByBaseline())
+            Label("km", Modifier.alignByBaseline().padding(start = 12.dp), size = 34.sp)
         }
-        return
-    }
-    val main = mainReadout(v, driving)
-    val gear = shownGear(v, driving)
-    Row(modifier.block().padding(horizontal = 28.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Big(main.text ?: "–", if (narrow) 104.sp else 150.sp, when { main.text == null -> c.tertiary; main.over -> warn(); else -> c.text })
-            Label("km/sa", size = 32.sp, color = c.text)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            main.limit?.let { SpeedLimitSign(it, if (narrow) 80.dp else 100.dp) }
-            if (gear != null) Box(
-                Modifier.size(if (narrow) 84.dp else 100.dp).clip(RoundedCornerShape(20.dp)).background(activeColor())
-                    .semantics(mergeDescendants = true) { contentDescription = "Vites ${gear.name}" },
-                contentAlignment = Alignment.Center,
-            ) { Big(gear.name, if (narrow) 56.sp else 68.sp, onActiveColor(), Modifier.clearAndSetSemantics {}) }
-        }
+        val energy = (
+            if (charge != null) listOf(
+                v.batteryPercent?.let { "%$it" }, charge.remainingMin?.takeIf { it > 0 && charge.finished != true }?.let { "${durationText(it)} kaldı" },
+            ) else listOf(powerText(v.powerKw), v.shownConsumption?.let { "${decimal(it.kwh100)} kWh/100" })
+            ).filterNotNull().joinToString(" · ")
+        if (energy.isNotEmpty()) Label(energy, Modifier.padding(top = 8.dp))
     }
 }
 
-private val ChargeState.flowing: Boolean
-    get() = charging == true || (charging == null && (powerKw ?: 0f) >= ChargeState.MIN_ACTIVE_KW)
-
-private fun chargeTitle(s: ChargeState) = when {
-    s.finished == true -> "Şarj tamam"
-    s.flowing -> "Şarj oluyor"
-    else -> "Kablo takılı"
-}
-
-/** Anlık güç, ortalama tüketim, dış sıcaklık. Bilinmeyen "–". */
+/** Çalan parça; yalnızca bir şey açıkken. */
 @Composable
-private fun EnergyTiles(v: VehicleState, modifier: Modifier) {
-    val outside = outsideTemp(v)
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        val kw = v.powerKw
-        Tile("Anlık", kw?.let { "${if (it < 0) "−" else ""}${Math.abs(it)}" }, "kW", if (kw != null && kw < 0) good() else null)
-        Tile("Ortalama", v.shownConsumption?.let { decimal(it.kwh100) }, "kWh/100")
-        Tile("Dışarı", outside?.let { "$it°" }, null)
-    }
-}
-
-@Composable
-private fun RowScope.Tile(label: String, value: String?, unit: String?, tone: Color? = null) {
+private fun MusicBlock(modifier: Modifier, line: Boolean = false) {
     val c = LocalPano.current
-    Column(
-        Modifier.weight(1f).fillMaxHeight().block().semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Label(label)
-        Big(value ?: "–", 54.sp, if (value == null) c.tertiary else tone ?: c.text, Modifier.padding(top = 2.dp))
-        if (unit != null) Label(unit, size = 24.sp)
+    val context = LocalContext.current
+    val p = MediaHub.state.collectAsState().value ?: return
+    Column(modifier) {
+        if (line) Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.hairline))
+        Column(
+            Modifier.fillMaxWidth().trackSwipe().clickable(role = Role.Button, onClickLabel = "Şimdi çalıyor") { openMusic(context) }
+                .padding(top = if (line) 26.dp else 0.dp),
+        ) {
+            Text(p.displayTitle, color = c.text, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (p.displaySubtitle.isNotBlank()) Label(p.displaySubtitle, size = 28.sp)
+        }
+        // Simgeler yazıyla aynı hizadan başlar: ilk düğmenin dokunma payı sola taşar.
+        Row(Modifier.padding(top = 6.dp).offset(x = (-20).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            RoundIconButton(PanoIcons.Previous, if (p.radio != null) "Önceki istasyon" else "Önceki", { MediaHub.previous() }, Color.Transparent, c.text, size = 80.dp, iconSize = 40.dp)
+            RoundIconButton(if (p.isPlaying) PanoIcons.Pause else PanoIcons.Play, if (p.isPlaying) "Duraklat" else "Çal", { MediaHub.playPause() }, Color.Transparent, c.text, size = 80.dp, iconSize = 44.dp)
+            RoundIconButton(PanoIcons.Next, if (p.radio != null) "Sonraki istasyon" else "Sonraki", { MediaHub.next() }, Color.Transparent, c.text, size = 80.dp, iconSize = 40.dp)
+        }
     }
 }
 
 // ───────────────────────── Harita ─────────────────────────
 
 @Composable
-private fun ClearMap(v: VehicleState, session: NavSession?, framed: Boolean, endInset: Float, bottomInset: Float, modifier: Modifier) {
+private fun ClearMap(v: VehicleState, session: NavSession?, framed: Boolean, endInset: Float, bottomInset: Float, faded: Boolean, modifier: Modifier) {
+    val c = LocalPano.current
     Box(modifier) {
-        ThemedMap(v, session, endInset, bottomInset, Modifier.fillMaxSize(), pressedStart = Gap, controlsBottom = 32.dp, dark = LocalPano.current.isDark, tilted = false)
+        ThemedMap(v, session, endInset, bottomInset, Modifier.fillMaxSize(), pressedStart = 24.dp, controlsBottom = 32.dp, dark = c.isDark, tilted = false) {
+            if (faded) Box(Modifier.width(170.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(c.background, c.background.copy(alpha = 0f)))))
+        }
         AnimatedVisibility(framed, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
-            Column(Modifier.fillMaxWidth().padding(Gap), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth().height(136.dp), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    RouteBlock(session, Modifier.weight(1f).fillMaxHeight())
-                    Box(
-                        Modifier.width(214.dp).fillMaxHeight().block().clickable(role = Role.Button, onClickLabel = "Hızlı ayarlar") { toggleQuick() },
-                        contentAlignment = Alignment.Center,
-                    ) { Big(clockText(), 64.sp, LocalPano.current.text) }
-                }
+            Column(Modifier.fillMaxWidth().padding(start = if (faded) 72.dp else 40.dp, end = 40.dp, top = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                RouteBlock(session)
                 RouteLanes(session, Modifier)
-                // Lastik, açık kapı / cam: her biri tek satır, büyük yazı; camlar turuncu.
-                val warnings = v.warnings
-                warnings.take(2).forEachIndexed { i, item ->
-                    val more = if (i == 1 && warnings.size > 2) "  +${warnings.size - 2}" else ""
-                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (item.major) warn() else Minor).padding(horizontal = 22.dp, vertical = 10.dp)) {
-                        Label(item.label + more, size = 30.sp, color = if (LocalPano.current.isDark || !item.major) Color.Black else Color.White)
-                    }
-                }
+                // Lastik, açık kapı / cam: her biri tek satır.
+                WarningChips(v.warnings)
             }
         }
-        if (framed) MusicBlock(Modifier.align(Alignment.BottomStart).padding(start = Gap, end = 120.dp, bottom = 32.dp))
     }
 }
 
-/** Sıradaki dönüş; rota yoksa arama. */
+/** Arama kutusu; yönlendirmede sıradaki dönüş. */
 @Composable
-private fun RouteBlock(session: NavSession?, modifier: Modifier) {
+private fun RouteBlock(session: NavSession?) {
     val c = LocalPano.current
     val r = rememberRouteBrief(session)
+    val turn = r.headline != null
     Row(
-        modifier.block().clickable(role = Role.Button, onClickLabel = "Navigasyon", onClick = r.onOpen).padding(start = 22.dp, end = 10.dp),
+        Modifier.fillMaxWidth().height(if (turn) 152.dp else 96.dp).clip(RoundedCornerShape(48.dp)).background(c.glass)
+            .clickable(role = Role.Button, onClickLabel = "Navigasyon", onClick = r.onOpen).padding(start = 40.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val size = if (r.headline != null) 92.dp else 52.dp
+        val size = if (turn) 68.dp else 36.dp
         if (r.bitmap != null) Image(r.bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size))
-        else Icon(r.icon ?: PanoIcons.Navigation, contentDescription = null, tint = activeColor(), modifier = Modifier.size(size))
-        Column(Modifier.weight(1f).padding(start = 18.dp)) {
-            if (r.headline != null) Big(r.headline, 58.sp, c.text)
-            Text(
-                r.title, color = c.text, fontSize = if (r.headline != null) 26.sp else 36.sp, lineHeight = if (r.headline != null) 31.sp else 42.sp,
-                fontWeight = FontWeight.Bold, maxLines = if (r.headline != null) 1 else 2, overflow = TextOverflow.Ellipsis,
-            )
+        else Icon(r.icon ?: PanoIcons.Navigation, contentDescription = null, tint = if (turn) c.text else c.secondary, modifier = Modifier.size(size))
+        Column(Modifier.weight(1f).padding(start = 22.dp)) {
+            if (r.headline != null) Text(r.headline, color = c.text, fontSize = 46.sp, lineHeight = 52.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Label(r.title, size = 30.sp, color = if (turn) c.secondary else c.text)
+            if (r.trip != null) Label(r.trip, size = 24.sp)
         }
-        if (r.onStop != null) RoundIconButton(PanoIcons.Close, "Rotayı bitir", r.onStop, c.raised, c.text, size = 88.dp, iconSize = 44.dp)
+        if (r.onStop != null) RoundIconButton(PanoIcons.Close, "Rotayı bitir", r.onStop, c.raised, c.text, size = 84.dp, iconSize = 36.dp)
     }
 }
 
-/** Çalan parça; yalnızca bir şey açıkken. */
+// ───────────────────────── Alt çubuk ─────────────────────────
+
+/** İnce çizginin altında adı yazılı altı düğme. */
 @Composable
-private fun MusicBlock(modifier: Modifier) {
+internal fun ClearBar(climate: ClimateState, screen: Screen, panel: UfukPanel?, locked: Boolean, onNavigate: (Screen) -> Unit, modifier: Modifier) {
     val c = LocalPano.current
     val context = LocalContext.current
-    val p = MediaHub.state.collectAsState().value ?: return
-    Row(
-        modifier.fillMaxWidth().height(112.dp).trackSwipe().block().clickable(role = Role.Button, onClickLabel = "Şimdi çalıyor") { openMusic(context) }.padding(start = 24.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            p.displayTitle, color = c.text, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        RoundIconButton(if (p.isPlaying) PanoIcons.Pause else PanoIcons.Play, if (p.isPlaying) "Duraklat" else "Çal", { MediaHub.playPause() }, activeColor(), onActiveColor(), size = 88.dp, iconSize = 48.dp)
-        RoundIconButton(PanoIcons.Next, if (p.radio != null) "Sonraki istasyon" else "Sonraki", { MediaHub.next() }, c.raised, c.text, size = 88.dp, iconSize = 44.dp)
-    }
-}
-
-// ───────────────────────── Alt çubuk ve şarj barı ─────────────────────────
-
-/** Adı yazılı sekiz büyük düğme, altında ekranın en altındaki şarj barı. */
-@Composable
-internal fun ClearBar(
-    climate: ClimateState, screen: Screen, panel: UfukPanel?, volume: UfukVolume, locked: Boolean, onNavigate: (Screen) -> Unit, modifier: Modifier,
-) {
-    val c = LocalPano.current
-    val context = LocalContext.current
-    val playing by MediaHub.state.collectAsState()
     fun toggle(target: Screen) = onNavigate(if (screen == target) Screen.Home else target)
-
-    val first: @Composable RowScope.() -> Unit = {
-        ClearKey(PanoIcons.Map, "Harita", panel == UfukPanel.Nav) { if (AppSheet.nav) AppSheet.close() else AppSheet.openNav() }
-        ClearKey(PanoIcons.Music, "Müzik", panel == UfukPanel.Music) {
-            when {
-                AppSheet.music -> AppSheet.close()
-                playing != null || Launch.hasRadio(context) -> AppSheet.openMusic()
-                else -> Launch.music(context, null)
-            }
-        }
-        ClearKey(PanoIcons.Phone, "Telefon", panel == UfukPanel.Phone) { if (AppSheet.phone) AppSheet.close() else AppSheet.openPhone() }
-        ClearKey(PanoIcons.Fan, if (climate.isOff) "Klima" else "Klima ${barTempText(climate.driver, climate.step)}", panel == UfukPanel.Climate) { toggle(Screen.Climate) }
-    }
-    val second: @Composable RowScope.() -> Unit = {
-        ClearKey(PanoIcons.Apps, "Uygulama", panel == UfukPanel.Apps, dimmed = locked, spoken = "Uygulamalar") { toggle(Screen.Apps) }
-        ClearKey(PanoIcons.Sliders, "Ayarlar", panel == UfukPanel.Settings, dimmed = locked) { toggle(Screen.Settings) }
-        ClearKey(PanoIcons.Minus, "Ses kıs", false) { volume.adjust(AudioManager.ADJUST_LOWER) }
-        ClearKey(PanoIcons.Plus, "Ses aç", false) { volume.adjust(AudioManager.ADJUST_RAISE) }
-    }
     Column(modifier.background(c.bar ?: c.background)) {
-        if (LocalPortrait.current) {
-            Row(Modifier.fillMaxWidth().weight(1f).padding(start = Gap, end = Gap, top = Gap), horizontalArrangement = Arrangement.spacedBy(12.dp), content = first)
-            Row(Modifier.fillMaxWidth().weight(1f).padding(start = Gap, end = Gap, top = 12.dp, bottom = Gap), horizontalArrangement = Arrangement.spacedBy(12.dp), content = second)
-        } else {
-            Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = Gap, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { first(); second() }
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.hairline))
+        Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClearKey(PanoIcons.Map, "Harita", panel == UfukPanel.Nav) { if (AppSheet.nav) AppSheet.close() else AppSheet.openNav() }
+            ClearKey(PanoIcons.Music, "Müzik", panel == UfukPanel.Music) { openMusic(context) }
+            ClearKey(PanoIcons.Phone, "Telefon", panel == UfukPanel.Phone) { if (AppSheet.phone) AppSheet.close() else AppSheet.openPhone() }
+            ClearKey(PanoIcons.Fan, if (climate.isOff) "Klima" else "Klima ${barTempText(climate.driver, climate.step)}", panel == UfukPanel.Climate) { toggle(Screen.Climate) }
+            ClearKey(PanoIcons.Apps, "Uygulamalar", panel == UfukPanel.Apps, dimmed = locked) { toggle(Screen.Apps) }
+            ClearKey(PanoIcons.Sliders, "Ayarlar", panel == UfukPanel.Settings, dimmed = locked) { toggle(Screen.Settings) }
         }
-        val v by VehicleHub.state.collectAsState()
-        val driving by VehicleHub.isDriving.collectAsState()
-        ChargeBar(v, driving, Modifier.fillMaxWidth().height(ClearChargeHeight))
     }
 }
 
 @Composable
-private fun RowScope.ClearKey(icon: ImageVector, label: String, active: Boolean, dimmed: Boolean = false, spoken: String = label, onClick: () -> Unit) {
+private fun RowScope.ClearKey(icon: ImageVector, label: String, active: Boolean, dimmed: Boolean = false, onClick: () -> Unit) {
     val c = LocalPano.current
-    val fg = if (active) onActiveColor() else if (dimmed) c.tertiary else c.text
+    val fg = if (dimmed) c.tertiary else c.text
     Column(
-        Modifier.weight(1f).fillMaxHeight().block().background(if (active) activeColor() else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = spoken },
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(28.dp)).background(if (active) c.raised else Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(56.dp))
-        Label(label, Modifier.clearAndSetSemantics {}, color = fg)
-    }
-}
-
-/**
- * Ekranın en altında boydan boya şarj barı. Yazı hem dolu hem boş kısmın üstüne kendi zıt rengiyle çizilir,
- * her yüzdede okunur. Şarj olurken yeşil, %15 ve altında kırmızı; yüzde bilinmiyorsa boş.
- */
-@Composable
-private fun ChargeBar(v: VehicleState, driving: Boolean, modifier: Modifier) {
-    val c = LocalPano.current
-    val percent = v.batteryPercent?.coerceIn(0, 100)
-    val charging = !driving && v.charge?.isActive == true && v.charge.flowing
-    val fill = when { charging -> good(); (percent ?: 100) <= 15 -> warn(); else -> activeColor() }
-    val onFill = if (c.isDark) Color.Black else Color.White
-    val text = when { percent == null -> "Şarj bilinmiyor"; charging -> "%$percent  Şarj oluyor"; else -> "Şarj  %$percent" }
-    Box(modifier.background(c.raised).semantics(mergeDescendants = true) { contentDescription = text }) {
-        ChargeText(text, c.text)
-        if (percent != null) Box(
-            Modifier.fillMaxSize().drawWithContent { clipRect(right = size.width * percent / 100f) { this@drawWithContent.drawContent() } }.background(fill),
-        ) { ChargeText(text, onFill) }
-    }
-}
-
-@Composable
-private fun ChargeText(text: String, color: Color) {
-    Row(Modifier.fillMaxSize().clearAndSetSemantics {}, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Icon(PanoIcons.Bolt, contentDescription = null, tint = color, modifier = Modifier.size(40.dp))
-        Spacer(Modifier.width(10.dp))
-        Big(text, 42.sp, color)
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(48.dp))
+        Text(
+            label, color = fg, fontSize = if (LocalPortrait.current) 22.sp else 27.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(top = 8.dp).clearAndSetSemantics {},
+        )
     }
 }

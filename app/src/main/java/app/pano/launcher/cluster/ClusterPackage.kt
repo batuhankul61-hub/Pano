@@ -113,8 +113,8 @@ object ClusterPackage {
         )
     }
 
-    /** Pakette Okunaklı'nın kendi tasarımı yok; kalın rakamlı Panoramik gider. */
-    internal fun packageTheme(look: VisualTheme): String = (if (look == VisualTheme.Clear) VisualTheme.Panorama else look).name
+    /** Paketteki tema adı. `Clear` (Sade) `gosterge-modlar` dalındaki paketle geldi; daha eski paket onu tanımaz, önceki temada kalır. */
+    internal fun packageTheme(look: VisualTheme): String = look.name
 
     /** Paket dosyayı her an okuyabilir: önce yanına yazılır, sonra tek adımda yerine geçer. */
     private fun write(dir: File, text: String) {

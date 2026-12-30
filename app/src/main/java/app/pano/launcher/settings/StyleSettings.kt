@@ -23,8 +23,8 @@ enum class VisualTheme(val label: String, val layout: LayoutStyle, val nightOnly
     HyperX("HyperX", LayoutStyle.Ufuk, nightOnly = true),
     Alloy("Kızıl Alaşım", LayoutStyle.Ufuk, nightOnly = true),
     Titan("Titan", LayoutStyle.Ufuk, nightOnly = true),
-    /** En büyük yazılar, en yüksek karşıtlık; tek amacı kolay okunmak. */
-    Clear("Okunaklı", LayoutStyle.Ufuk),
+    /** Kutusuz, ince rakamlı; kayıtlı seçim bozulmasın diye adı Clear (eski Okunaklı). */
+    Clear("Sade", LayoutStyle.Ufuk),
     CarPlay("CarPlay", LayoutStyle.CarPlay),
     Classic("Klasik", LayoutStyle.Pano);
 

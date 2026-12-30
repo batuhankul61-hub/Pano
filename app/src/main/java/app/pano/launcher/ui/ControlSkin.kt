@@ -171,18 +171,17 @@ internal fun controlSkin(): ControlSkin {
             textOut = fadeOut(tween(UfukMotionMs / 2)) + slideOutVertically(tween(UfukMotionMs)) { -it / 4 },
         )
         VisualTheme.Clear -> {
-            val edge = BorderStroke(3.dp, c.hairline)
-            val block = RoundedCornerShape(22.dp)
+            val chip = SolidColor(c.raised)
             ControlSkin(
-                key = block, keyFill = SolidColor(c.raised), keyEdge = edge,
+                key = CircleShape, keyFill = chip, keyEdge = null,
                 onFill = SolidColor(accent), onEdge = null, onInk = onActiveColor(),
-                art = RoundedCornerShape(24.dp), artEdge = edge, artEmpty = SolidColor(c.raised),
-                play = block, playFill = SolidColor(accent), playEdge = null, playInk = onActiveColor(),
-                source = block,
-                track = RoundedCornerShape(8.dp), trackFill = SolidColor(accent),
-                bar = SolidColor(c.background), barItem = SolidColor(c.card),
-                barTop = { drawRect(c.hairline, size = Size(size.width, 3.dp.toPx())) }, divider = c.hairline,
-                card = RoundedCornerShape(28.dp), cardFill = SolidColor(c.card), cardEdge = edge,
+                art = RoundedCornerShape(24.dp), artEdge = null, artEmpty = chip,
+                play = CircleShape, playFill = chip, playEdge = null, playInk = c.text,
+                source = CircleShape,
+                track = RoundedCornerShape(6.dp), trackFill = SolidColor(accent),
+                bar = SolidColor(c.background), barItem = null,
+                barTop = { drawRect(c.hairline, size = Size(size.width, 1.5.dp.toPx())) }, divider = c.hairline,
+                card = RoundedCornerShape(32.dp), cardFill = SolidColor(c.card), cardEdge = BorderStroke(1.5.dp, c.hairline),
                 cardIn = UpIn, cardOut = UpOut, textIn = SoftIn, textOut = SoftOut,
             )
         }

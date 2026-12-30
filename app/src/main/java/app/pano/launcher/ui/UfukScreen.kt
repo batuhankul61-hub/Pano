@@ -340,8 +340,8 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     )
                 } else if (colors.clear) {
                     ClearBar(
-                        climate, screen, panel, volume, ufukDrivingLocked(), onNavigate,
-                        Modifier.fillMaxWidth().height((if (portrait) ClearPortraitBarHeight else ClearBarHeight) + ClearChargeHeight),
+                        climate, screen, panel, ufukDrivingLocked(), onNavigate,
+                        Modifier.fillMaxWidth().height(ClearBarHeight),
                     )
                 } else BottomBar(
                     climate, screen, panel, volume, onNavigate,
@@ -907,28 +907,26 @@ internal fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, ca
     }
     if (!allowCard) return
 
-    // Okunaklı temada kart da büyük yazılı.
-    val big = c.clear
     val coords = String.format(trLocale, "%.5f, %.5f", point.latitude, point.longitude)
     val target = place ?: Place("Seçilen yer", coords, point.latitude, point.longitude)
     Row(
-        Modifier.align(Alignment.BottomStart).then(cardModifier).height(if (big) 124.dp else 96.dp).clip(corner(Corner.Panel, 28.dp)).background(c.glass)
+        Modifier.align(Alignment.BottomStart).then(cardModifier).height(96.dp).clip(corner(Corner.Panel, 28.dp)).background(c.glass)
             .border(1.dp, c.hairline, corner(Corner.Panel, 28.dp)).padding(start = 22.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(PanoIcons.Pin, contentDescription = null, tint = c.text, modifier = Modifier.size(if (big) 40.dp else 28.dp))
+        Icon(PanoIcons.Pin, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(
-                if (loading) "Aranıyor…" else target.name, color = c.text, fontSize = if (big) 32.sp else 22.sp, fontWeight = FontWeight.SemiBold,
+                if (loading) "Aranıyor…" else target.name, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                target.detail.ifBlank { coords }, color = c.secondary, fontSize = if (big) 24.sp else 18.sp, fontWeight = FontWeight.Medium,
+                target.detail.ifBlank { coords }, color = c.secondary, fontSize = 18.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Box(
-            Modifier.padding(start = 12.dp).height(if (big) 96.dp else 72.dp).clip(corner(Corner.Control, 36.dp)).background(if (big) activeColor() else c.text)
+            Modifier.padding(start = 12.dp).height(72.dp).clip(corner(Corner.Control, 36.dp)).background(c.text)
                 .clickable(role = Role.Button) {
                     PanoNav.preview(context, target)
                     AppSheet.openNav()
@@ -937,9 +935,9 @@ internal fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, ca
                 .padding(horizontal = 28.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Buraya git", color = if (big) onActiveColor() else c.inverseText, fontSize = if (big) 32.sp else 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("Buraya git", color = c.inverseText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
-        RoundIconButton(PanoIcons.Close, "Kapat", { controls.clearPressed() }, Color.Transparent, if (big) c.text else c.secondary, size = if (big) 88.dp else 72.dp, iconSize = if (big) 44.dp else 24.dp)
+        RoundIconButton(PanoIcons.Close, "Kapat", { controls.clearPressed() }, Color.Transparent, c.secondary, size = 72.dp, iconSize = 24.dp)
     }
 }
 
@@ -1057,10 +1055,7 @@ private fun BoxScope.PanelHost(
                 modifier = Modifier.fillMaxSize(),
             ) { target ->
                 val inner = Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 20.dp)
-                // Okunaklı'da ortak kartların yazıları da büyür; ölçüler aynı kalır.
-                val density = LocalDensity.current
-                val cardDensity = if (c.clear) androidx.compose.ui.unit.Density(density.density, density.fontScale * ClearCardText) else density
-                androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides cardDensity) { when (target) {
+                when (target) {
                     UfukPanel.Climate -> Box(inner) { ClimateScreen(climate) { onNavigate(Screen.Home) } }
                     UfukPanel.Apps -> Box(inner) { DrivingGate("Uygulamalar", onClose) { AppsScreen { onNavigate(Screen.Home) } } }
                     UfukPanel.Settings -> Box(inner) { DrivingGate("Ayarlar", onClose) { SettingsScreen { onNavigate(Screen.Home) } } }
@@ -1076,7 +1071,7 @@ private fun BoxScope.PanelHost(
                     UfukPanel.Nav -> PanelWithTitle("Nereye?", onClose) {
                         NavScreen(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = 24.dp)) { onClose() }
                     }
-                } }
+                }
             }
         }
         }
