@@ -98,6 +98,9 @@ data class StyleSettings(
     val clusterGuidance: Boolean = false,
     /** Yalnızca göstergedeki haritanın yakınlığı: hıza göre seçilen yakınlığa eklenen yarım kademeler, -4…4 (`cluster/ClusterScreen.kt`). */
     val clusterZoom: Int = 0,
+    /** Akşam, araç park hâlindeyken batarya bu yüzdenin altındaysa uyar (`vehicle/ChargeReminder.kt`). */
+    val chargeReminder: Boolean = true,
+    val chargeReminderPercent: Int = 30,
     /** Araçta denenmemiş seçenekleri gösterir (Ayarlar › Araç). */
     val developerMode: Boolean = false,
     val theme: ThemeMode = ThemeMode.Auto,
@@ -138,6 +141,8 @@ object Settings {
             vehicleCommands = p.getBoolean("vehicleCommands", d.vehicleCommands),
             clusterGuidance = p.getBoolean("clusterGuidance", d.clusterGuidance),
             clusterZoom = p.getInt("clusterZoom", d.clusterZoom),
+            chargeReminder = p.getBoolean("chargeReminder", d.chargeReminder),
+            chargeReminderPercent = p.getInt("chargeReminderPercent", d.chargeReminderPercent),
             developerMode = p.getBoolean("developerMode", d.developerMode),
             theme = enumOr(p.getString("theme", null), d.theme),
             look = enumOr(p.getString(THEME, null), VisualTheme.fromLegacy(p.getString("layout", null), p.getString("look", null)) ?: d.look),
@@ -159,6 +164,8 @@ object Settings {
             ?.putBoolean("vehicleCommands", s.vehicleCommands)
             ?.putBoolean("clusterGuidance", s.clusterGuidance)
             ?.putInt("clusterZoom", s.clusterZoom)
+            ?.putBoolean("chargeReminder", s.chargeReminder)
+            ?.putInt("chargeReminderPercent", s.chargeReminderPercent)
             ?.putBoolean("developerMode", s.developerMode)
             ?.putString("theme", s.theme.name)
             ?.putString(THEME, s.look.name)

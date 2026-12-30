@@ -284,6 +284,20 @@ private fun CarSection() {
         ) { on -> Settings.update { it.copy(vehicleCommands = on) } }
         if (style.vehicleCommands) DriveCommandRows()
     }
+    Group("Şarj") {
+        SwitchRowSetting(
+            "Akşam şarj uyarısı",
+            "19.00'dan sonra araç P'deyken ve şarj olmuyorken bir kez hatırlatır",
+            style.chargeReminder,
+        ) { on -> Settings.update { it.copy(chargeReminder = on) } }
+        if (style.chargeReminder) {
+            Divider()
+            val limits = app.pano.launcher.vehicle.ChargeReminder.LIMITS
+            ChoiceRowSetting(
+                "Uyarı sınırı", "Batarya bu yüzdede ya da altındayken", limits.map { "%$it" }, limits.indexOf(style.chargeReminderPercent),
+            ) { i -> Settings.update { it.copy(chargeReminderPercent = limits[i]) } }
+        }
+    }
     Group("Sürücü göstergesi") {
         ClusterMapSetting()
         Divider()
@@ -557,15 +571,15 @@ private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
-/** Haritayı sürücü göstergesinde gösterme ([ClusterMap]). Vitesten bağımsızdır; yalnızca araç kapandığı için gittiyse kendiliğinden geri gelir. */
+/** Göstergenin ortasında bilgi mi, Pano'nun haritası mı ([ClusterMap]). "Harita" seçimi haritayı açar, "Bilgi" kapatır. Vitesten bağımsızdır; yalnızca araç kapandığı için gittiyse kendiliğinden geri gelir. */
 @Composable
 private fun ClusterMapSetting() {
     val context = LocalContext.current
     val status by ClusterMap.status.collectAsState()
-    SwitchRowSetting(
-        "Haritayı göstergede göster (deneysel)",
+    ChoiceRowSetting(
+        "Göstergenin ortası (deneysel)",
         when (status.phase) {
-            ClusterMap.Phase.Off -> status.message ?: "Harita, hız ve vites"
+            ClusterMap.Phase.Off -> status.message ?: "Bilgi: göstergenin kendi ekranı. Harita: Pano'nun haritası"
             ClusterMap.Phase.Waiting -> "Araç yeniden açıldı; hız okunuyor ve uyarı yoksa harita kendiliğinden gelecek"
             ClusterMap.Phase.Connecting -> "Bağlanılıyor… Ekranda ADB izni sorulursa onayla"
             ClusterMap.Phase.Opening -> "Açılıyor…"
@@ -573,11 +587,12 @@ private fun ClusterMapSetting() {
                 if (status.warningsReadable == true) status.notice?.let { "Göstergede · $it" } ?: "Göstergede" else "Göstergede · araç uyarıları okunamıyor, uyarıda kendiliğinden kapanmaz"
             ClusterMap.Phase.Closing -> status.message ?: "Aracın göstergesi geri getiriliyor…"
         },
-        status.phase != ClusterMap.Phase.Off && status.phase != ClusterMap.Phase.Closing,
-        detail = "Her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç fren ya da arıza gibi bir uyarı verirse, şarj %${app.pano.launcher.vehicle.BydWarnings.LOW_SOC} ve altına inerse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. Harita açıkken aracı kapatırsan sonraki açılışta kendiliğinden gelir. Tanınmayan ikaz kodları haritayı kapatmaz, yalnızca yazılır. " +
+        listOf("Bilgi", "Harita"),
+        if (status.phase != ClusterMap.Phase.Off && status.phase != ClusterMap.Phase.Closing) 1 else 0,
+        detail = "Harita her viteste açık kalır. Hız 3 saniyeden uzun okunamazsa, araç fren ya da arıza gibi bir uyarı verirse, şarj %${app.pano.launcher.vehicle.BydWarnings.LOW_SOC} ve altına inerse, Pano kapanırsa ya da hata olursa aracın kendi göstergesi geri gelir; sonra elle açman gerekir. Harita açıkken aracı kapatırsan sonraki açılışta kendiliğinden gelir. Tanınmayan ikaz kodları haritayı kapatmaz, yalnızca yazılır. " +
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
-    ) { on -> if (on) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
+    ) { i -> if (i == 1) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
 }
 
 /** Yalnızca göstergedeki haritanın yakınlığı; ana ekrandaki haritanın kendi +/− düğmeleri var. Harita göstergedeyken hemen uygulanır. */
@@ -692,6 +707,23 @@ private fun SwitchRowSetting(title: String, subtitle: String, checked: Boolean, 
             Text(subtitle, color = colors.secondary, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
         }
         PanoSwitch(checked, title, onChange)
+    }
+    if (detail != null) Detail(detail)
+}
+
+/** [SwitchRowSetting] gibi, ama aç/kapa yerine adlandırılmış seçenekler. */
+@Composable
+private fun ChoiceRowSetting(title: String, subtitle: String, options: List<String>, selected: Int, detail: String? = null, onSelect: (Int) -> Unit) {
+    val colors = LocalPano.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 20.dp)) {
+            Text(title, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = colors.secondary, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
+        }
+        Segmented(options, selected, onSelect, Modifier.width((options.size * 130).dp))
     }
     if (detail != null) Detail(detail)
 }

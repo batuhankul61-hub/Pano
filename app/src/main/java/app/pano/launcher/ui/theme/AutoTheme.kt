@@ -1,5 +1,6 @@
 package app.pano.launcher.ui.theme
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -126,6 +127,13 @@ object AutoTheme {
     private const val WEATHER_MAX_AGE_MS = 30 * 60 * 1000L
     private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
+    /** O anki karar; ekran dışından da (gösterge paketi) çağrılabilir. */
+    fun now(context: Context, systemDark: Boolean): AutoThemeDecision {
+        val loc = (PanoNav.lastLocation ?: PanoNav.bestLastKnown(context))?.let { it.latitude to it.longitude }
+        val weather = WeatherHub.state.value
+        return decide(Instant.now(), ZoneId.systemDefault(), loc, weather?.isDay, weather?.fetchedAt, systemDark)
+    }
+
     /** Saf karar fonksiyonu: test edilebilsin diye her girdi dışarıdan verilir. */
     fun decide(
         now: Instant,
@@ -168,10 +176,7 @@ fun rememberAutoTheme(): AutoThemeDecision {
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val weather by WeatherHub.state.collectAsState()
-    fun evaluate(): AutoThemeDecision {
-        val loc = (PanoNav.lastLocation ?: PanoNav.bestLastKnown(context))?.let { it.latitude to it.longitude }
-        return AutoTheme.decide(Instant.now(), ZoneId.systemDefault(), loc, weather?.isDay, weather?.fetchedAt, systemDark)
-    }
+    fun evaluate() = AutoTheme.now(context, systemDark)
     val decision by produceState(remember { evaluate() }, systemDark, weather) {
         while (true) {
             value = evaluate()

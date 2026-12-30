@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
         WeatherHub.start(this)
         // Araç verisi: BYD veri yolu, yoksa GPS hızı, o da yoksa önizleme.
         app.pano.launcher.vehicle.VehicleHub.start(this)
+        app.pano.launcher.vehicle.ChargeReminder.start(this)
         // Deneysel, ayardan açılır: navigasyon yönü sürücü göstergesinde.
         app.pano.launcher.navigation.ClusterNav.start(this)
         // Direksiyondaki sesli asistan tuşu; Pano öndeyken asistan bu ekranda açılır.
@@ -210,6 +211,7 @@ fun PanoApp(screen: Screen, onNavigate: (Screen) -> Unit) {
             }
             // Pano Asistan açıkken dock'un üstündeki gösterge.
             app.pano.launcher.assistant.AssistantOverlay()
+            app.pano.launcher.ui.ChargeReminderCard()
             app.pano.launcher.ui.HomeReturnPrompt()
         }
     }

@@ -66,8 +66,11 @@ private val OverSpeed = Color(0xFFFF5A4D)
 /** Haritada aracın durduğu bölge: [left]–[right] arasının ortası, [bottom]'ın üstü. */
 internal class ClusterFrame(val left: Int, val right: Int = 850, val bottom: Int = 372)
 
-/** Gösterge paketi etkinken araç oku: BYD'nin orta sayfaları ile sağdaki sürüş yardımı penceresinin arasında kalır. */
-internal fun packageFrame(theme: VisualTheme) = ClusterFrame(700, bottom = if (theme == VisualTheme.Alloy) 235 else 372)
+/**
+ * Gösterge paketi etkinken araç oku göstergenin tam ortasında (x 640) durur; paketteki temaların harita açıklığı buna göredir.
+ * Sağdaki küçük sürüş destek penceresi x 850'den sonra başlar. BYD ortada bir sayfa açarsa (uyarı, menü) o sayfa haritanın üstünü örter.
+ */
+internal fun packageFrame(theme: VisualTheme) = ClusterFrame(430, bottom = if (theme == VisualTheme.Alloy) 235 else 372)
 
 internal fun clusterFrame(theme: VisualTheme): ClusterFrame = when (theme) {
     VisualTheme.Ufuk -> ClusterFrame(270)
