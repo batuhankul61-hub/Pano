@@ -106,16 +106,6 @@ object CallScreenText {
 
     fun isDuration(text: String) = durationRe.matches(text.trim())
 
-    /**
-     * Arama penceresini yalnızca gizleyen düğme mi (BYD: `float_screen_dismiss_btn`). Reddet/kapat
-     * düğmeleri asla sayılmaz: bu düğmeye basmak aramayı etkilememeli.
-     */
-    fun isDismissId(viewId: String?): Boolean {
-        val id = viewId?.substringAfter(":id/")?.lowercase() ?: return false
-        if (listOf("reject", "refuse", "decline", "hang", "end_call", "endcall", "accept", "answer").any { id.contains(it) }) return false
-        return id.contains("dismiss")
-    }
-
     fun durationSeconds(text: String): Long? {
         if (!isDuration(text)) return null
         val parts = text.trim().split(':').map { it.toLong() }

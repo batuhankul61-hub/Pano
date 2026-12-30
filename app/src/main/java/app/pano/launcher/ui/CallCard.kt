@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pano.launcher.phone.CallHub
@@ -53,6 +56,13 @@ import kotlinx.coroutines.delay
 private val AnswerGreen = Color(0xFF30C552)
 private val HangUpRed = Color(0xFFE5484D)
 
+/**
+ * Kart başka bir pencereyi (BYD'nin kartını) örterken: örtülen pencereyle çakışan kenarda köşe
+ * yuvarlanmaz (yoksa köşeden alttaki pencere görünür), kart en az [minHeight] boyundadır ve o yeri
+ * büyük düğmelerle doldurur.
+ */
+data class CallCover(val minHeight: Dp, val squareStart: Boolean, val squareEnd: Boolean)
+
 /** Görüşme kartının genişliği (1600×900 tasarım tuvalinde). */
 val CallCardWidth = 640.dp
 
@@ -63,22 +73,29 @@ val CallCardWidth = 640.dp
  * Yapılamayan eylemin düğmesi gösterilmez (ör. DTMF için Telecom ya da Bluetooth bağlantısı yoksa).
  */
 @Composable
-fun CallCard(call: CallInfo, modifier: Modifier = Modifier) {
+fun CallCard(call: CallInfo, modifier: Modifier = Modifier, cover: CallCover? = null) {
     val c = LocalPano.current
-    val shape = corner(Corner.Control, 36.dp)
+    val large = cover != null && cover.minHeight > 0.dp
+    val shape = corner(Corner.Control, 36.dp).let { s ->
+        val flat = CornerSize(0.dp)
+        val start = cover?.squareStart == true
+        val end = cover?.squareEnd == true
+        s.copy(if (start) flat else s.topStart, if (end) flat else s.topEnd, if (end) flat else s.bottomEnd, if (start) flat else s.bottomStart)
+    }
     var keypad by remember(call.phase) { mutableStateOf(false) }
     Column(
-        modifier.clip(shape).background(c.card).border(1.dp, c.hairline, shape)
+        modifier.heightIn(min = cover?.minHeight ?: 0.dp).clip(shape).background(c.card).border(1.dp, c.hairline, shape)
             .padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Header(call)
+        Header(call, large)
         when (call.phase) {
             CallPhase.Incoming -> Row(
                 Modifier.fillMaxWidth().padding(top = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                PillButton("Reddet", PanoIcons.PhoneDown, HangUpRed, Modifier.weight(1f)) { CallHub.reject() }
-                PillButton("Cevapla", PanoIcons.Phone, AnswerGreen, Modifier.weight(1f)) { CallHub.answer() }
+                PillButton("Reddet", PanoIcons.PhoneDown, HangUpRed, large, Modifier.weight(1f)) { CallHub.reject() }
+                PillButton("Cevapla", PanoIcons.Phone, AnswerGreen, large, Modifier.weight(1f)) { CallHub.answer() }
             }
             CallPhase.Ended -> Unit
             else -> {
@@ -91,16 +108,16 @@ fun CallCard(call: CallInfo, modifier: Modifier = Modifier) {
                 ) {
                     CallAction(
                         if (call.muted) PanoIcons.MicOff else PanoIcons.Mic,
-                        if (call.muted) "Sessizde" else "Sessiz", on = call.muted,
+                        if (call.muted) "Sessizde" else "Sessiz", large, on = call.muted,
                     ) { CallHub.toggleMute() }
-                    if (call.canDtmf) CallAction(PanoIcons.Keypad, "Tuşlar", on = keypad) { keypad = !keypad }
+                    if (call.canDtmf) CallAction(PanoIcons.Keypad, "Tuşlar", large, on = keypad) { keypad = !keypad }
                     if (call.canTransfer) {
                         CallAction(
-                            PanoIcons.Handset, if (call.audioOnPhone == true) "Araca al" else "Telefona aktar",
+                            PanoIcons.Handset, if (call.audioOnPhone == true) "Araca al" else "Telefona aktar", large,
                             on = call.audioOnPhone == true,
                         ) { CallHub.transfer() }
                     }
-                    CallAction(PanoIcons.PhoneDown, "Kapat", tint = HangUpRed) { CallHub.hangUp() }
+                    CallAction(PanoIcons.PhoneDown, "Kapat", large, tint = HangUpRed) { CallHub.hangUp() }
                 }
             }
         }
@@ -108,7 +125,7 @@ fun CallCard(call: CallInfo, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Header(call: CallInfo) {
+private fun Header(call: CallInfo, large: Boolean) {
     val c = LocalPano.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(72.dp).clip(CircleShape).background(c.raised), contentAlignment = Alignment.Center) {
@@ -118,17 +135,17 @@ private fun Header(call: CallInfo) {
         }
         Column(Modifier.weight(1f).padding(start = 22.dp)) {
             Text(
-                call.title, color = c.text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold,
+                call.title, color = c.text, fontSize = if (large) 36.sp else 32.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val status = listOfNotNull(call.phase.label(), call.subtitleNumber).joinToString(" · ")
                 Text(
                     status, color = if (call.phase == CallPhase.Incoming) AnswerGreen else c.secondary,
-                    fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = if (large) 24.sp else 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                call.activeSince?.let { since -> Duration(since, call.endedAt) }
+                call.activeSince?.let { since -> Duration(since, call.endedAt, large) }
             }
         }
     }
@@ -136,7 +153,7 @@ private fun Header(call: CallInfo) {
 
 /** Saniyede bir ilerleyen görüşme süresi. */
 @Composable
-private fun Duration(since: Long, endedAt: Long?) {
+private fun Duration(since: Long, endedAt: Long?, large: Boolean) {
     val c = LocalPano.current
     var now by remember { mutableLongStateOf(endedAt ?: SystemClock.elapsedRealtime()) }
     LaunchedEffect(since, endedAt) {
@@ -144,27 +161,27 @@ private fun Duration(since: Long, endedAt: Long?) {
         while (true) { now = SystemClock.elapsedRealtime(); delay(1000L - (now - since) % 1000L) }
     }
     Text(
-        "  " + formatCallDuration((now - since) / 1000), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+        "  " + formatCallDuration((now - since) / 1000), color = c.text, fontSize = if (large) 24.sp else 20.sp, fontWeight = FontWeight.SemiBold,
         style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
     )
 }
 
 @Composable
-private fun PillButton(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun PillButton(label: String, icon: ImageVector, color: Color, large: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(88.dp).clip(corner(Corner.Panel, 44.dp)).background(color)
+        modifier.height(if (large) 156.dp else 88.dp).clip(corner(Corner.Panel, 44.dp)).background(color)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(32.dp))
-        Text(label, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(if (large) 44.dp else 32.dp))
+        Text(label, color = Color.White, fontSize = if (large) 34.sp else 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
 /** Yuvarlak eylem düğmesi ve altında adı (≥ 88 birim dokunma alanı). */
 @Composable
-private fun CallAction(icon: ImageVector, label: String, on: Boolean = false, tint: Color? = null, onClick: () -> Unit) {
+private fun CallAction(icon: ImageVector, label: String, large: Boolean, on: Boolean = false, tint: Color? = null, onClick: () -> Unit) {
     val c = LocalPano.current
     Column(
         Modifier.clip(corner(Corner.Control, 20.dp)).clickable(role = Role.Button, onClick = onClick)
@@ -173,11 +190,11 @@ private fun CallAction(icon: ImageVector, label: String, on: Boolean = false, ti
     ) {
         val bg = when { tint != null -> tint; on -> c.text; else -> c.raised }
         val fg = when { tint != null -> Color.White; on -> c.card; else -> c.text }
-        Box(Modifier.size(88.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(34.dp))
+        Box(Modifier.size(if (large) 116.dp else 88.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(if (large) 48.dp else 34.dp))
         }
         Text(
-            label, color = c.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            label, color = c.secondary, fontSize = if (large) 21.sp else 17.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             modifier = Modifier.padding(top = 8.dp),
         )
     }

@@ -89,12 +89,26 @@ class CallModelTest {
         assertEquals("+90 532 123 45 67", kayitsiz.number)
     }
 
-    @Test fun gizleDugmesi() {
-        assertTrue(CallScreenText.isDismissId("com.byd.bluetoothcall:id/float_screen_dismiss_btn"))
-        assertFalse(CallScreenText.isDismissId("com.byd.bluetoothcall:id/float_incoming_reject_btn"))
-        assertFalse(CallScreenText.isDismissId("com.byd.bluetoothcall:id/float_incoming_accept_btn"))
-        assertFalse(CallScreenText.isDismissId("x:id/dismiss_and_hangup"))
-        assertFalse(CallScreenText.isDismissId(null))
+    @Test fun bydPencereTurleri() {
+        fun k(vararg ids: String) = BydCallWindow.kind(ids.map { "com.byd.bluetoothcall:id/$it" })
+        assertEquals(BydCallWindow.Kind.Big, k("float_screen_create_btn", "dialog_phone_num", "dialog_hangup"))
+        assertEquals(BydCallWindow.Kind.Small, k("float_screen_dismiss_btn", "float_phone_num", "float_hangup"))
+        // Kamera / acil çağrı düzeni: büyütme düğmesi gizli.
+        assertEquals(BydCallWindow.Kind.Reserved, k("float_phone_num", "float_hangup"))
+        assertEquals(BydCallWindow.Kind.Other, k("float_bg"))
+        assertEquals(BydCallWindow.Kind.Other, BydCallWindow.kind(listOf(null, "com.android.dialer:id/contactgrid_contact_name")))
+    }
+
+    @Test fun bydDugmeleriKarismaz() {
+        // İkinci aramayı kapatan, aramalar arasında geçen ve pencere boyunu değiştiren düğmeler eylem sayılmaz.
+        val yasak = listOf("float_end_other_call_btn", "end_other_call_btn", "float_switch_other_call_btn",
+            "switch_other_call_btn", "float_screen_dismiss_btn", "float_screen_create_btn")
+        yasak.forEach { id ->
+            assertTrue(id, BydCallWindow.isUnrelated("com.byd.bluetoothcall:id/$id"))
+            CallHub.Action.entries.forEach { assertFalse(id in BydCallWindow.buttons(it)) }
+        }
+        assertFalse(BydCallWindow.isUnrelated("x:id/float_hangup"))
+        assertEquals("float_hangup", BydCallWindow.buttons(CallHub.Action.HangUp).first())
     }
 
     @Test fun durumKimligiAdSanilmaz() {

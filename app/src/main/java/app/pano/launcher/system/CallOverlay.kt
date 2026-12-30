@@ -17,8 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +34,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.pano.launcher.MainActivity
+import app.pano.launcher.phone.BydCallWindow
 import app.pano.launcher.phone.CallHub
 import app.pano.launcher.phone.CallInfo
 import app.pano.launcher.phone.CallPhase
@@ -44,6 +43,7 @@ import app.pano.launcher.settings.LayoutStyle
 import app.pano.launcher.settings.Settings as PanoSettings
 import app.pano.launcher.ui.CallCard
 import app.pano.launcher.ui.CallCardWidth
+import app.pano.launcher.ui.CallCover
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.PanoTheme
 import kotlinx.coroutines.CoroutineScope
@@ -57,16 +57,20 @@ import kotlin.math.min
 /**
  * Görüşme sırasında BYD'nin arama pencereleri yerine Pano'nun kartı.
  *
- * BYD iki pencere açar: görüşmede tam ekran `com.byd.bluetoothcall/.BluetoothCallActivity`, gelen
- * aramada `PhoneCallDialog` penceresi. Pano:
+ * BYD görüşme boyunca iki pencereden birini hep açık tutar, tümden kapatan bir yol yok
+ * ([BydCallWindow]): ortada büyük pencere ya da sağ üstte küçük kart. Ayrıca kullanıcı telefon
+ * uygulamasını açarsa tam ekran `com.byd.bluetoothcall/.BluetoothCallActivity` gelir. Pano:
  *  - Arama etkinliği öne gelince önce onu tam ekran Pano kartıyla örter, penceredeki yazıları
  *    (kişi adı, numara, durum, süre) erişilebilirlik ağacından okur, sonra **arkaya alır**: kullanıcı
  *    hangi uygulamadaysa (Pano dahil) o yeniden öne getirilir. BYD etkinliği tekrar tekrar öne
  *    gelirse (15 sn'de 4 kez) arkaya almaktan vazgeçilir, tam ekran Pano kartı onu örtmeye devam eder.
- *  - Etkinlik olmayan arama penceresini (gelen arama diyaloğu) aynı yerde Pano kartıyla örter.
+ *  - Büyük pencereyi BYD'nin kendi düğmesiyle küçük karta çevirir, küçük kartı da görüşme boyunca
+ *    aynı yerde, ondan geniş Pano kartıyla örter. Pano öndeyken de böyledir: BYD kartı Pano'nun
+ *    ekranının üstünde durduğu için katmansız çizilen kart onunla üst üste binerdi.
+ *  - Kamera, acil çağrı ya da sistem uyarısında (BYD kartı kendisi küçültüp kenara alır) çekilir.
  *    Erişilebilirlik katmanı Android 10'da altındaki pencereleri erişilebilirlik ağacından
  *    gizlemez; BYD penceresi okunmaya ve gerekirse düğmesine basılmaya devam eder.
- *  - Başka bir uygulama öndeyken kart sağ üstte küçük durur. Ufuk'ta Pano öndeyken katman açılmaz,
+ *  - BYD'nin arama uygulaması yoksa kart sağ üstte durur; Ufuk'ta Pano öndeyken katman açılmaz,
  *    kartı Pano kendisi çizer ([covering] false).
  *
  * Kart erişilebilirlik hizmetinin `TYPE_ACCESSIBILITY_OVERLAY` katmanında, sistem diyaloglarının da
@@ -75,11 +79,12 @@ import kotlin.math.min
 object CallOverlay {
     private const val TAG = "CallOverlay"
     private const val PREFS = "pano_call"
-    private const val KEY_DIALOG = "incoming_dialog_rect"
+    private const val BYD = "com.byd.bluetoothcall"
+    private const val KEY_DIALOG = "byd_small_rect"
 
     /** Arama penceresi açan paketler: BYD ve (emülatörde deneme için) Android'in çeviricisi. */
     private val CALL_PACKAGES = setOf(
-        "com.byd.bluetoothcall", "com.android.dialer", "com.google.android.dialer", "com.android.incallui",
+        BYD, "com.android.dialer", "com.google.android.dialer", "com.android.incallui",
     )
 
     /** Görüşme etkinliği mi (BYD'nin rehber ekranı gibi telefon uygulamasının diğer ekranları değil). */
@@ -89,11 +94,13 @@ object CallOverlay {
 
     private enum class Mode { None, Corner, Cover, Full }
 
-    /** Katman açık ve kartı o çiziyor: Pano kendi kartını çizmesin. */
+    /** Kartı katman çiziyor (ya da yer BYD'nin kartına bırakıldı): Pano kendi kartını çizmesin. */
     val covering = mutableStateOf(false)
 
     private val call = mutableStateOf<CallInfo?>(null)
     private val minHeightPx = mutableStateOf(0)
+    /** Kartın sol/sağ kenarı örtülen pencereninkiyle aynı mı (o köşeler düz çizilir). */
+    private val flush = mutableStateOf(false to false)
 
     private var service: AccessibilityService? = null
     private var scope: CoroutineScope? = null
@@ -116,7 +123,11 @@ object CallOverlay {
     private var dialogRect: Rect? = null
     /** Bu aramada loglanmış pencere düzenleri (görünüm kimlikleri kümesi). */
     private val loggedTrees = HashSet<Set<String>>()
-    private var lastDismiss = 0L
+    /** Büyük pencereyi küçültme denemeleri (arama başına sınırlı; olmazsa büyük pencere örtülür). */
+    private var shrinks = 0
+    private var lastShrink = 0L
+    /** BYD kartı kamera/acil çağrı düzeninde: Pano çizmez. */
+    private var reserved = false
 
     private val pollRunnable = object : Runnable {
         override fun run() {
@@ -130,6 +141,7 @@ object CallOverlay {
     fun attach(s: AccessibilityService) {
         detach()
         service = s
+        bydCalls = runCatching { s.packageManager.getPackageInfo(BYD, 0) }.isSuccess
         CallHub.init(s)
         CallHub.screenAction = { action -> pressOnScreen(action) }
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { sc ->
@@ -179,12 +191,23 @@ object CallOverlay {
         if (callWindows().isNotEmpty()) CallHub.refresh()
     }
 
-    /** BYD'nin gelen arama penceresinin son görülen yeri: bir sonraki aramada kart baştan oraya açılır. */
+    /**
+     * BYD küçük kartının yeri: son görülen, hiç görülmediyse BYD'nin varsayılanı (sağ üst köşe).
+     * Kart baştan oraya açılır; böylece BYD kartı görünmez ve Pano kartı sonradan yer değiştirmez.
+     */
     private fun rememberedDialog(): Rect? {
-        val p = service?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return null
-        val v = p.getString(KEY_DIALOG, null) ?: return null
-        return runCatching { Rect.unflattenFromString(v) }.getOrNull()?.takeIf { !it.isEmpty }
+        val s = service ?: return null
+        if (!bydCalls) return null
+        s.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DIALOG, null)
+            ?.let { v -> runCatching { Rect.unflattenFromString(v) }.getOrNull() }
+            ?.takeIf { !it.isEmpty }?.let { return it }
+        val d = s.resources.displayMetrics.density
+        val sw = screenSize().first
+        return Rect(sw - (BydCallWindow.SMALL_WIDTH_DP * d).toInt(), 0, sw, (BydCallWindow.SMALL_HEIGHT_DP * d).toInt())
     }
+
+    /** Aramaları BYD'nin uygulaması mı gösteriyor (araç). */
+    private var bydCalls = false
 
     private fun rememberDialog(r: Rect) {
         if (r.isEmpty || r == rememberedDialog()) return
@@ -193,7 +216,8 @@ object CallOverlay {
 
     private fun onCallStarted() {
         loggedTrees.clear()
-        lastDismiss = 0L
+        shrinks = 0
+        lastShrink = 0L
         gaveUpPushing = false
         pushes.clear()
         handler.removeCallbacks(pollRunnable)
@@ -208,6 +232,7 @@ object CallOverlay {
         callActivityFront = false
         pushPending = false
         dialogRect = null
+        reserved = false
     }
 
     /** BYD'nin görüşme ekranı öne geldi: hemen örtülür, okunur, sonra arkaya alınır. */
@@ -268,7 +293,9 @@ object CallOverlay {
         if (service == null || !live()) return
         val windows = callWindows()
         var dialog: Rect? = null
-        var dismiss: AccessibilityNodeInfo? = null
+        var shrink: AccessibilityNodeInfo? = null
+        var small: Rect? = null
+        var held = false
         val texts = ArrayList<CallScreenText.Node>()
         for ((w, root) in windows) {
             val nodes = ArrayList<AccessibilityNodeInfo>().also { collect(root, it) }
@@ -281,10 +308,18 @@ object CallOverlay {
             if (ids !in loggedTrees) { loggedTrees += ids; logTree(w, nodes) }
             val b = Rect().also { w.getBoundsInScreen(it) }
             val screen = screenSize()
-            val small = b.width() * b.height() < screen.first * screen.second * 0.7f
-            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION || small) {
-                dialog = b
-                dismiss = dismiss ?: nodes.firstOrNull { n -> CallScreenText.isDismissId(n.viewIdResourceName) }
+            val partial = b.width() * b.height() < screen.first * screen.second * 0.7f
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION || partial) {
+                val shown = nodes.filter { it.isVisibleToUser }
+                when (BydCallWindow.kind(shown.map { it.viewIdResourceName })) {
+                    BydCallWindow.Kind.Reserved -> held = true
+                    BydCallWindow.Kind.Small -> { small = b; if (dialog == null) dialog = b }
+                    BydCallWindow.Kind.Big -> {
+                        dialog = b
+                        shrink = shown.firstOrNull { BydCallWindow.shortId(it.viewIdResourceName) == BydCallWindow.SHRINK }
+                    }
+                    BydCallWindow.Kind.Other -> if (dialog == null) dialog = b
+                }
             }
         }
         // Öndeki uygulama değişince her zaman "etkinlik" olayı gelmiyor (görev öne alınınca olayın sınıfı
@@ -299,27 +334,23 @@ object CallOverlay {
             callActivityFront = false
             evaluate()
         }
-        var parsed: CallScreenText.Parsed? = null
-        if (texts.isNotEmpty()) {
-            parsed = CallScreenText.parse(texts)
-            if (!parsed.isEmpty) CallHub.onScreen(parsed)
-        }
-        // Yalnızca gelen arama penceresinin yeri hatırlanır (giden aramadaki pencere başka yerde, büyük).
-        if (call.value?.phase == CallPhase.Incoming) dialog?.let { rememberDialog(it) }
-        // BYD'nin küçük penceresi kendi "gizle" düğmesiyle kapatılır: ad ve numara okunduktan sonra
-        // (pencere gidince ad da gider), aynı pencere için en çok 1,5 sn'de bir.
-        val known = parsed?.let { it.name != null || it.number != null } == true || CallHub.state.value?.number != null
-        dismiss?.let { d ->
-            val now = SystemClock.uptimeMillis()
-            if (known && now - lastDismiss > 1500) {
-                lastDismiss = now
-                var target: AccessibilityNodeInfo? = d
-                while (target != null && !target.isClickable) target = target.parent
-                val ok = (target ?: d).performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                Log.i(TAG, "BYD penceresi gizlendi (${d.viewIdResourceName}) → $ok")
-            }
-        }
-        if (dialog != dialogRect) { dialogRect = dialog; evaluate() }
+        if (texts.isNotEmpty()) CallScreenText.parse(texts).let { if (!it.isEmpty) CallHub.onScreen(it) }
+        small?.let { rememberDialog(it) }
+        val changed = dialog != dialogRect || held != reserved
+        dialogRect = dialog
+        reserved = held
+        if (changed) evaluate()
+        // Önce örtülür, sonra küçültülür: büyük pencere kapanırken de Pano'nun kartı görünür.
+        shrink?.let { shrinkBig(it) }
+    }
+
+    /** BYD'nin büyük penceresi kendi düğmesiyle küçük karta çevrilir; aramayı etkilemez. */
+    private fun shrinkBig(node: AccessibilityNodeInfo) {
+        val now = SystemClock.uptimeMillis()
+        if (shrinks >= 4 || now - lastShrink < 700) return
+        shrinks++
+        lastShrink = now
+        Log.i(TAG, "BYD'nin büyük penceresi küçültüldü ($shrinks) → ${node.performAction(AccessibilityNodeInfo.ACTION_CLICK)}")
     }
 
     /** Araçta alan adlarını bulmak için: arama penceresinin ağacı bir kez loglanır (logcat CallOverlay). */
@@ -344,9 +375,14 @@ object CallOverlay {
         }
         for ((_, root) in callWindows()) {
             val nodes = ArrayList<AccessibilityNodeInfo>().also { collect(root, it) }
-            val hit = nodes.firstOrNull { n ->
-                val id = n.viewIdResourceName?.substringAfter(":id/")?.lowercase()
-                id != null && ids.any { id.contains(it) }
+                .filter { it.isVisibleToUser && !(action != CallHub.Action.Transfer && BydCallWindow.isUnrelated(it.viewIdResourceName)) }
+            // BYD'nin bilinen düğmeleri tam adıyla; sözcük benzerliği yalnızca bilinmeyen pencerede.
+            val known = BydCallWindow.buttons(action).firstNotNullOfOrNull { id ->
+                nodes.firstOrNull { BydCallWindow.shortId(it.viewIdResourceName) == id }
+            }
+            val hit = known ?: nodes.firstOrNull { n ->
+                val id = BydCallWindow.shortId(n.viewIdResourceName)
+                id != null && !BydCallWindow.isUnrelated(id) && ids.any { id.contains(it) }
             } ?: nodes.firstOrNull { n ->
                 val t = (n.text ?: n.contentDescription)?.toString()?.trim()?.lowercase()
                 t != null && words.any { t == it }
@@ -376,13 +412,12 @@ object CallOverlay {
         val c = call.value
         val ufuk = PanoSettings.state.value.layout == LayoutStyle.Ufuk
         val panoFront = ForegroundApp.pkg.value == s.packageName && ufuk
-        // Gelen aramada BYD penceresi henüz bulunmadıysa son görüldüğü yer örtülür: pencere bir an
-        // görünmez, kart da açıldıktan sonra yer değiştirmez.
-        // Arama bitince BYD penceresi de kapanır: "Arama bitti" kartı onun boş alanını örtmesin.
-        val cover = if (c?.phase == CallPhase.Ended) null
-            else dialogRect ?: if (c?.phase == CallPhase.Incoming) rememberedDialog() else null
+        // BYD kartı henüz bulunmadıysa duracağı yer örtülür: BYD kartı bir an görünmez, Pano kartı da
+        // sonradan yer değiştirmez. Arama bitince "Arama bitti" aynı yerde kısa kartla yazılır.
+        val ended = c?.phase == CallPhase.Ended
+        val cover = if (ended) rememberedDialog() else dialogRect ?: rememberedDialog()
         val newMode = when {
-            c == null -> Mode.None
+            c == null || (reserved && !ended) -> Mode.None
             // Bitti: kartı çizen yer onu kısa süre "Arama bitti" ile gösterir.
             callActivityFront -> Mode.Full
             cover != null -> Mode.Cover
@@ -403,12 +438,14 @@ object CallOverlay {
             Mode.Corner -> Rect(sw - cardW - margin, margin, sw - margin, margin)
             Mode.None -> Rect()
         }
-        if (newMode == mode && newRect == rect) return
+        minHeightPx.value = if (newMode == Mode.Cover && !ended) newRect.height() else 0
+        flush.value = if (newMode == Mode.Cover) (newRect.left == cover!!.left) to (newRect.right == cover.right) else false to false
+        val yields = c != null && reserved && !ended
+        if (newMode == mode && newRect == rect) { covering.value = newMode != Mode.None || yields; return }
         mode = newMode
         rect = newRect
-        covering.value = newMode != Mode.None
-        if (newMode == Mode.None) { removeWindow(); return }
-        minHeightPx.value = if (newMode == Mode.Cover) newRect.height() else 0
+        if (newMode == Mode.None) { removeWindow(); covering.value = yields; return }
+        covering.value = true
         showWindow(s)
     }
 
@@ -452,7 +489,7 @@ object CallOverlay {
                             }
                         } else {
                             val minH = (minHeightPx.value / k).dp
-                            CallCard(info, Modifier.fillMaxWidth().heightIn(min = minH).padding(0.dp))
+                            CallCard(info, Modifier.fillMaxWidth(), CallCover(minH, flush.value.first, flush.value.second))
                         }
                     }
                 }
