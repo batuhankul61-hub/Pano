@@ -120,7 +120,7 @@ internal fun tyreWarning(tyres: TyreAlerts?): VehicleWarning? {
     )
     return when (corners.size) {
         0 -> VehicleWarning("Lastik sensörü arızası", major = true)
-        1 -> corners[0].let { (where, alert) -> VehicleWarning("$where lastik: ${alert.label.lowercase(TURKISH)}", alert.severe) }
+        1 -> corners[0].let { (where, alert) -> VehicleWarning("$where: ${alert.label.lowercase(TURKISH)}", alert.severe) }
         else -> VehicleWarning("${corners.size} lastikte uyarı", corners.any { it.second.severe })
     }
 }

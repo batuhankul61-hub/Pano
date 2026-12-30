@@ -16,7 +16,7 @@ class VehicleWarningsTest {
 
     @Test fun `lastik önce gelir, kapıyı gizlemez`() {
         val list = vehicleWarnings(TyreAlerts(rearLeft = TyreAlert("Hızlı hava kaçağı", severe = true)), Openings(trunk = true))
-        assertEquals(listOf(VehicleWarning("Sol arka lastik: hızlı hava kaçağı", true), VehicleWarning("Bagaj açık", true)), list)
+        assertEquals(listOf(VehicleWarning("Sol arka: hızlı hava kaçağı", true), VehicleWarning("Bagaj açık", true)), list)
     }
 
     @Test fun `birden çok lastik tek satır, en ağırının renginde`() {

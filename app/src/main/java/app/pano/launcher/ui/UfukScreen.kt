@@ -626,7 +626,9 @@ private fun OpeningsStatus(openings: Openings?, warnings: List<VehicleWarning>, 
                     )
                 }
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WarningChips(items, shown)
+                    // Dar sütunda uzun uyarı kısalır, sığmayanların sayısı hep görünür.
+                    items.take(shown).forEach { WarningChip(it, Modifier.weight(1f, fill = false)) }
+                    MoreWarnings(items.size - shown)
                 }
             }
         }
@@ -636,19 +638,24 @@ private fun OpeningsStatus(openings: Openings?, warnings: List<VehicleWarning>, 
 /** İlk [shown] uyarı ve sığmayanların sayısı; satır ya da sütunun içinde kullanılır. */
 @Composable
 internal fun WarningChips(warnings: List<VehicleWarning>, shown: Int = 2) {
-    val c = LocalPano.current
     warnings.take(shown).forEach { WarningChip(it) }
-    if (warnings.size > shown) {
-        Text("+${warnings.size - shown}", color = c.secondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
-    }
+    MoreWarnings(warnings.size - shown)
 }
 
 @Composable
-internal fun WarningChip(item: VehicleWarning) {
+private fun MoreWarnings(count: Int) {
+    if (count > 0) Text(
+        "+$count", color = LocalPano.current.secondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+        modifier = Modifier.padding(start = 4.dp),
+    )
+}
+
+@Composable
+internal fun WarningChip(item: VehicleWarning, modifier: Modifier = Modifier) {
     val c = LocalPano.current
     val tone = if (item.major) Accent.Red else Color(0xFFFF9F0A)
     Row(
-        Modifier.height(40.dp).clip(corner(Corner.Control, 20.dp)).background(tone.copy(alpha = if (c.isDark) 0.18f else 0.12f))
+        modifier.height(40.dp).clip(corner(Corner.Control, 20.dp)).background(tone.copy(alpha = if (c.isDark) 0.18f else 0.12f))
             .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
