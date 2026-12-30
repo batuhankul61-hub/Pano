@@ -141,6 +141,12 @@ internal fun outsideTemp(v: VehicleState): Int? {
     return v.outsideTempC ?: weather?.let { Math.round(it.temperatureC).toInt() }
 }
 
+/** Anlık güç: "18 kW", geri kazanımda "−12 kW"; bilinmiyorsa null. */
+internal fun powerText(kw: Int?): String? = kw?.let { "${if (it < 0) "−" else ""}${Math.abs(it)}\u00A0kW" }
+
+/** Ortalama tüketim: "14,8 kWh/100 km"; bilinmiyorsa null. */
+internal fun averageText(v: VehicleState): String? = v.shownConsumption?.let { "${decimal(it.kwh100)}\u00A0kWh/100\u00A0km" }
+
 internal fun toggleQuick() = if (AppSheet.quick) AppSheet.close() else AppSheet.openQuick()
 
 /** Etkin yönlendirme; rota yalnızca önizleniyorsa null. */
@@ -153,7 +159,8 @@ internal fun NavSession?.active(): NavSession? = this?.takeIf { it.phase != NavP
 @Composable
 internal fun ThemedMap(
     v: VehicleState, session: NavSession?, endInset: Float, bottomInset: Float, modifier: Modifier,
-    startInset: Float = 0f, pressedStart: Dp = 24.dp, controlsBottom: Dp = 28.dp, shade: @Composable BoxScope.() -> Unit = {},
+    startInset: Float = 0f, pressedStart: Dp = 24.dp, controlsBottom: Dp = 28.dp,
+    dark: Boolean = true, /** Eğik, ufka uzanan görüş; kapalıysa düz kuş bakışı. */ tilted: Boolean = true, shade: @Composable BoxScope.() -> Unit = {},
 ) {
     val c = LocalPano.current
     val context = LocalContext.current
@@ -162,8 +169,8 @@ internal fun ThemedMap(
     val controls = rememberMapControls()
     Box(modifier) {
         LiveMap(
-            Modifier.fillMaxSize(), dark = true, showLocation = granted, bottomInset = bottomInset, endInset = endInset,
-            interactive = true, horizon = true, startInset = startInset,
+            Modifier.fillMaxSize(), dark = dark, showLocation = granted, bottomInset = bottomInset, endInset = endInset,
+            interactive = true, horizon = tilted, startInset = startInset,
         )
         val speedZoom = when (val s = v.speedKmh) {
             null -> 17.0

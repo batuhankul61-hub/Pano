@@ -534,15 +534,16 @@ private fun BatteryGauge(percent: Int?, charging: Boolean) {
 
 // ───────────────────────── Eğik paneller ─────────────────────────
 
-/** "Önizleme", sürüş modu, rejen, tüketim ve açık kapı/cam uyarıları tek satırda. */
+/** "Önizleme", anlık güç, ortalama tüketim, sürüş modu, rejen ve açık kapı/cam uyarıları tek satırda. */
 @Composable
 private fun StatusChips(v: VehicleState) {
     val c = LocalPano.current
     val chips = listOfNotNull(
         "Önizleme · araç bağlı değil".takeIf { v.isPreview },
+        powerText(v.powerKw),
+        averageText(v),
         v.driveMode?.label,
         v.regen?.let { "Rejen ${it.label}" },
-        v.consumption?.takeIf { !v.isPreview }?.let { "${decimal(it.kwh100)} kWh/100 km" },
     )
     Row(Modifier.height(40.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         chips.forEach {

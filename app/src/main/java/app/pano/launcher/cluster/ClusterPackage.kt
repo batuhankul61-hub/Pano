@@ -12,6 +12,7 @@ import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.navigation.NavHub
 import app.pano.launcher.navigation.PanoNav
 import app.pano.launcher.settings.Settings
+import app.pano.launcher.settings.VisualTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,10 +84,13 @@ object ClusterPackage {
     private fun current(n: Int): String {
         val music = MediaHub.state.value?.takeIf { it.isPlaying }
         return json(
-            n, Settings.state.value.look.name, ClusterMap.status.value.phase == ClusterMap.Phase.Shown,
+            n, packageTheme(Settings.state.value.look), ClusterMap.status.value.phase == ClusterMap.Phase.Shown,
             ClusterNav.guideOf(PanoNav.state.value, NavHub.state.value), music?.title, music?.artist,
         )
     }
+
+    /** Pakette Okunaklı'nın kendi tasarımı yok; kalın rakamlı Panoramik gider. */
+    internal fun packageTheme(look: VisualTheme): String = (if (look == VisualTheme.Clear) VisualTheme.Panorama else look).name
 
     /** Paket dosyayı her an okuyabilir: önce yanına yazılır, sonra tek adımda yerine geçer. */
     private fun write(dir: File, text: String) {

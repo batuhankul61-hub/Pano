@@ -66,6 +66,7 @@ private fun preview(theme: VisualTheme): Int = when (theme) {
     VisualTheme.HyperX -> R.drawable.theme_hyperx
     VisualTheme.Alloy -> R.drawable.theme_alloy
     VisualTheme.Titan -> R.drawable.theme_titan
+    VisualTheme.Clear -> R.drawable.theme_clear
     VisualTheme.CarPlay -> R.drawable.theme_carplay
     VisualTheme.Classic -> R.drawable.theme_classic
 }

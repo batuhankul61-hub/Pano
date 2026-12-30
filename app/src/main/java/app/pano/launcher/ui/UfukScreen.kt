@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -236,7 +237,8 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     val hyper = colors.hyper
                     val alloy = colors.alloy
                     val titan = colors.titan
-                    val compact = (driving || navActive) && !horizon && !panorama && !hyper && !alloy && !titan
+                    val clear = colors.clear
+                    val compact = (driving || navActive) && !horizon && !panorama && !hyper && !alloy && !titan && !clear
                     val carColumn by animateDpAsState(
                         if (compact) CarColumnCompactWidth else CarColumnWidth, tween(UfukMotionMs * 2), label = "araç-sütunu",
                     )
@@ -245,6 +247,7 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                         hyper -> if (navNarrow) 0.dp else HyperColumnWidth
                         alloy -> 0.dp
                         titan -> TitanColumnWidth
+                        clear -> ClearColumnWidth
                         else -> carColumn
                     }
                     // Dikey başlığın ölçülen boyu: kartlar, banner ve görüşme kartı haritanın üstünden başlar.
@@ -260,7 +263,7 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     }
                     androidx.compose.runtime.SideEffect {
                         UfukBannerArea.start = if (portrait) 24.dp else if (panorama) PanoramaBannerStart else if (hyper) HyperBannerStart else columnWidth + 24.dp
-                        if (hyper || alloy || titan) UfukBannerArea.end = 24.dp
+                        if (hyper || alloy || titan || clear) UfukBannerArea.end = 24.dp
                         UfukBannerArea.top = mapTop
                     }
                     if (panorama) {
@@ -282,6 +285,11 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                         TitanHome(
                             endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
                             bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (clear) {
+                        ClearHome(
+                            endInset = if (navNarrow && !portrait) NavNarrowInset else 0f, bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f,
+                            onHeaderHeight = { headerHeight = with(density) { it.toDp() } }, modifier = Modifier.fillMaxSize(),
                         )
                     } else if (portrait) {
                         Column(Modifier.fillMaxSize()) {
@@ -329,6 +337,11 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     HyperBar(
                         climate, screen, panel, volume, ufukDrivingLocked(), onNavigate,
                         Modifier.fillMaxWidth().height(if (portrait) HyperPortraitBarHeight else HyperBarHeight),
+                    )
+                } else if (colors.clear) {
+                    ClearBar(
+                        climate, screen, panel, volume, ufukDrivingLocked(), onNavigate,
+                        Modifier.fillMaxWidth().height((if (portrait) ClearPortraitBarHeight else ClearBarHeight) + ClearChargeHeight),
                     )
                 } else BottomBar(
                     climate, screen, panel, volume, onNavigate,
@@ -462,10 +475,10 @@ private fun SpeedReadout(speed: Int?, modifier: Modifier = Modifier) {
     }
 }
 
-/** "Önizleme" etiketi (yalnızca burada, bir kez) ve araçtan okunan sürüş modu, rejen, tüketim. */
+/** "Önizleme" etiketi (yalnızca burada, bir kez) ve araçtan okunan anlık güç, ortalama tüketim, sürüş modu, rejen. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun VehicleChips(v: VehicleState) {
+internal fun VehicleChips(v: VehicleState, onMap: Boolean = false) {
     val c = LocalPano.current
     if (v.isPreview) {
         Text(
@@ -473,11 +486,8 @@ internal fun VehicleChips(v: VehicleState) {
             modifier = Modifier.clip(corner(Corner.Chip, 12.dp)).background(c.raised).padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }
-    val chips = listOfNotNull(
-        v.driveMode?.label,
-        v.regen?.let { "Rejen ${it.label}" },
-        v.consumption?.takeIf { !v.isPreview }?.let { "${decimal(it.kwh100)} kWh/100 km" },
-    )
+    EnergyLine(v, onMap)
+    val chips = listOfNotNull(v.driveMode?.label, v.regen?.let { "Rejen ${it.label}" })
     if (chips.isNotEmpty()) {
         // Dar sütunda (sürüş) üçü tek satıra sığmıyor, tüketim kesiliyordu; sığmayan alt satıra iner.
         androidx.compose.foundation.layout.FlowRow(
@@ -492,6 +502,29 @@ internal fun VehicleChips(v: VehicleState) {
                 )
             }
         }
+    }
+}
+
+/** Anlık güç ve ortalama tüketim yan yana; bilinmeyen çizilmez. Geri kazanımda güç yeşil. */
+@Composable
+private fun EnergyLine(v: VehicleState, onMap: Boolean) {
+    val c = LocalPano.current
+    val power = powerText(v.powerKw)
+    val average = averageText(v)
+    if (power == null && average == null) return
+    // Harita üstündeyken yollar yazıya karışmasın.
+    val ground = if (onMap) Modifier.clip(corner(Corner.Chip, 12.dp)).background(c.glass).padding(horizontal = 14.dp, vertical = 8.dp) else Modifier.padding(top = 10.dp)
+    Row(ground, verticalAlignment = Alignment.CenterVertically) {
+        Icon(PanoIcons.Bolt, contentDescription = null, tint = c.secondary, modifier = Modifier.size(24.dp))
+        if (power != null) Text(
+            power, color = if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+            // Sabit en: rakam değiştikçe yanındaki ortalama kıpırdamaz.
+            maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp).widthIn(min = 104.dp),
+        )
+        if (average != null) Text(
+            average, color = c.secondary, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
@@ -806,6 +839,8 @@ private fun ClockWeather(modifier: Modifier) {
         while (true) { value = System.currentTimeMillis(); delay(1_000) }
     }
     val weather by WeatherHub.state.collectAsState()
+    // Önce aracın dış sıcaklık sensörü, yoksa hava durumu.
+    val outside = outsideTemp(VehicleHub.state.collectAsState().value)
     val open = AppSheet.quick
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Dokununca hızlı ayarlar (parlaklık, tema, bağlantılar, koltuk) açılır / kapanır. Genişliği mesaj
@@ -821,12 +856,13 @@ private fun ClockWeather(modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(SimpleDateFormat("HH:mm", trLocale).format(Date(now)), color = c.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-        weather?.let { w ->
+        if (outside != null) {
             Box(Modifier.padding(horizontal = 16.dp).width(1.dp).height(28.dp).background(c.hairline))
-            Text("${Math.round(w.temperatureC)}°", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+            Text("$outside°", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
             // Dikeyde açıklama düşer: arama kutusuna yer kalsın.
-            if (!LocalPortrait.current) {
-                Text(w.description, color = c.secondary, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+            val description = weather?.description
+            if (!LocalPortrait.current && description != null) {
+                Text(description, color = c.secondary, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
             }
         }
         // Kutunun açılabildiğini belli eden küçük ok.
@@ -861,26 +897,28 @@ internal fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, ca
     }
     if (!allowCard) return
 
+    // Okunaklı temada kart da büyük yazılı.
+    val big = c.clear
     val coords = String.format(trLocale, "%.5f, %.5f", point.latitude, point.longitude)
     val target = place ?: Place("Seçilen yer", coords, point.latitude, point.longitude)
     Row(
-        Modifier.align(Alignment.BottomStart).then(cardModifier).height(96.dp).clip(corner(Corner.Panel, 28.dp)).background(c.glass)
+        Modifier.align(Alignment.BottomStart).then(cardModifier).height(if (big) 124.dp else 96.dp).clip(corner(Corner.Panel, 28.dp)).background(c.glass)
             .border(1.dp, c.hairline, corner(Corner.Panel, 28.dp)).padding(start = 22.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(PanoIcons.Pin, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
+        Icon(PanoIcons.Pin, contentDescription = null, tint = c.text, modifier = Modifier.size(if (big) 40.dp else 28.dp))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(
-                if (loading) "Aranıyor…" else target.name, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                if (loading) "Aranıyor…" else target.name, color = c.text, fontSize = if (big) 32.sp else 22.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                target.detail.ifBlank { coords }, color = c.secondary, fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                target.detail.ifBlank { coords }, color = c.secondary, fontSize = if (big) 24.sp else 18.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Box(
-            Modifier.padding(start = 12.dp).height(72.dp).clip(corner(Corner.Control, 36.dp)).background(c.text)
+            Modifier.padding(start = 12.dp).height(if (big) 96.dp else 72.dp).clip(corner(Corner.Control, 36.dp)).background(if (big) activeColor() else c.text)
                 .clickable(role = Role.Button) {
                     PanoNav.preview(context, target)
                     AppSheet.openNav()
@@ -889,9 +927,9 @@ internal fun BoxScope.PressedPlace(controls: MapControls, allowCard: Boolean, ca
                 .padding(horizontal = 28.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Buraya git", color = c.inverseText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("Buraya git", color = if (big) onActiveColor() else c.inverseText, fontSize = if (big) 32.sp else 20.sp, fontWeight = FontWeight.SemiBold)
         }
-        RoundIconButton(PanoIcons.Close, "Kapat", { controls.clearPressed() }, Color.Transparent, c.secondary, size = 72.dp, iconSize = 24.dp)
+        RoundIconButton(PanoIcons.Close, "Kapat", { controls.clearPressed() }, Color.Transparent, if (big) c.text else c.secondary, size = if (big) 88.dp else 72.dp, iconSize = if (big) 44.dp else 24.dp)
     }
 }
 
@@ -1009,7 +1047,10 @@ private fun BoxScope.PanelHost(
                 modifier = Modifier.fillMaxSize(),
             ) { target ->
                 val inner = Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 20.dp)
-                when (target) {
+                // Okunaklı'da ortak kartların yazıları da büyür; ölçüler aynı kalır.
+                val density = LocalDensity.current
+                val cardDensity = if (c.clear) androidx.compose.ui.unit.Density(density.density, density.fontScale * ClearCardText) else density
+                androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides cardDensity) { when (target) {
                     UfukPanel.Climate -> Box(inner) { ClimateScreen(climate) { onNavigate(Screen.Home) } }
                     UfukPanel.Apps -> Box(inner) { DrivingGate("Uygulamalar", onClose) { AppsScreen { onNavigate(Screen.Home) } } }
                     UfukPanel.Settings -> Box(inner) { DrivingGate("Ayarlar", onClose) { SettingsScreen { onNavigate(Screen.Home) } } }
@@ -1025,7 +1066,7 @@ private fun BoxScope.PanelHost(
                     UfukPanel.Nav -> PanelWithTitle("Nereye?", onClose) {
                         NavScreen(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = 24.dp)) { onClose() }
                     }
-                }
+                } }
             }
         }
         }

@@ -93,6 +93,12 @@ private fun TopBar() {
             modifier = Modifier.padding(start = 16.dp, top = 4.dp),
         )
         Box(Modifier.weight(1f))
+        outsideTemp(vehicle)?.let {
+            Text(
+                "Dış $it°", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(end = 24.dp),
+            )
+        }
         BatteryGlyph(vehicle.batteryPercent ?: 0)
         Text(
             vehicle.batteryPercent?.let { "$it%" } ?: "—", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
@@ -263,8 +269,15 @@ private fun ConsumptionMini(modifier: Modifier) {
     val vehicle by VehicleHub.state.collectAsState()
     PanoCard(modifier, padding = 22.dp) {
         CardLabel(PanoIcons.Bolt, "Tüketim")
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             BigNumber(vehicle.consumptionKwh100?.let(::decimal) ?: "—", size = 52.sp, weight = FontWeight.Light)
+            // Anlık güç; araçtan okunamıyorsa hiç çizilmez.
+            powerText(vehicle.powerKw)?.let {
+                Column(Modifier.align(Alignment.CenterEnd), horizontalAlignment = Alignment.End) {
+                    Text(it, color = if ((vehicle.powerKw ?: 0) < 0) Accent.Green else colors.text, fontSize = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                    Text("Anlık", color = colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+            }
         }
         // Değerin hangi pencereye ait olduğu; araç bağlı değilken örnek değer açıkça "Önizleme".
         val scope = when {

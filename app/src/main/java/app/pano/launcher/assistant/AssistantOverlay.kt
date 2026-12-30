@@ -48,6 +48,9 @@ import app.pano.launcher.settings.LayoutStyle
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.VisualTheme
 import app.pano.launcher.ui.DesignCanvas
+import app.pano.launcher.ui.ClearBarHeight
+import app.pano.launcher.ui.ClearChargeHeight
+import app.pano.launcher.ui.ClearPortraitBarHeight
 import app.pano.launcher.ui.HyperPortraitBarHeight
 import app.pano.launcher.ui.LocalPortrait
 import app.pano.launcher.ui.PanoIcons
@@ -98,6 +101,7 @@ fun AssistantOverlay() {
     DesignCanvas(portraitAware = style.layout == LayoutStyle.Ufuk) {
         val portrait = LocalPortrait.current
         val bottom = when {
+            style.look == VisualTheme.Clear -> (if (portrait) ClearPortraitBarHeight else ClearBarHeight) + ClearChargeHeight + 16.dp
             !portrait -> 150.dp
             style.look == VisualTheme.HyperX -> HyperPortraitBarHeight + 24.dp
             else -> 208.dp

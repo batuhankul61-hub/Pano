@@ -512,7 +512,7 @@ private fun DriveColumn(v: VehicleState, driving: Boolean, volume: UfukVolume?, 
                     )
                 }
             }
-            if (charge != null) ChargeStats(charge) else EnergyGauge(v.regen, v.consumption?.kwh100?.takeIf { !v.isPreview })
+            if (charge != null) ChargeStats(charge) else EnergyGauge(v.regen, v.shownConsumption?.kwh100, v.powerKw)
             GearKeys(v.gear ?: Gear.D.takeIf { driving })
             if (volume != null) VolumeKeys(volume)
         }
@@ -546,12 +546,13 @@ private fun StatusRow(v: VehicleState) {
 }
 
 /**
- * Taslaktaki rejenerasyon / güç dilimleri. Araç anlık güç bildirmiyor; uydurulmaz. Bunun yerine sol
- * yarı seçili rejenerasyon kademesini, sağ yarı ortalama tüketimi (0–30 kWh/100 km) gösterir.
+ * Rejenerasyon / güç dilimleri. Anlık güç okunuyorsa sol yarı geri kazanımı (60 kW'ta dolu), sağ yarı
+ * çekişi (130 kW'ta dolu) gösterir. Okunamıyorsa uydurulmaz: sol yarı seçili rejenerasyon kademesi, sağ
+ * yarı ortalama tüketim (0–30 kWh/100 km) olur. İki durumda da ortalama sağ üstte yazar.
  * Bilinmeyen değerin dilimleri sönük, yazısı "–".
  */
 @Composable
-private fun EnergyGauge(regen: RegenLevel?, kwh100: Float?) {
+private fun EnergyGauge(regen: RegenLevel?, kwh100: Float?, powerKw: Int?) {
     val c = LocalPano.current
     Column(Modifier.width(400.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -559,13 +560,19 @@ private fun EnergyGauge(regen: RegenLevel?, kwh100: Float?) {
                 HyperLabel("Rejen", size = 17.sp)
                 Text(regen?.label ?: "–", color = if (regen != null) c.text else c.tertiary, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
             }
+            Text(
+                powerText(powerKw) ?: "– kW", fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                color = when { powerKw == null -> c.tertiary; powerKw < 0 -> Accent.Green; else -> c.text },
+            )
             Row {
                 Text(kwh100?.let(::decimal) ?: "–", color = if (kwh100 != null) c.text else c.tertiary, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 8.dp))
                 Text("kWh/100 km", color = activeColor(), fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
             }
         }
-        val steps = regen?.let { (RegenLevel.entries.indexOf(it) + 1) * 2 } ?: 0
-        val used = kwh100?.let { Math.round(it.coerceIn(0f, 30f) / 30f * 10) } ?: 0
+        val steps = if (powerKw != null) Math.round((-powerKw).coerceIn(0, 60) / 60f * 8)
+            else regen?.let { (RegenLevel.entries.indexOf(it) + 1) * 2 } ?: 0
+        val used = if (powerKw != null) Math.round(powerKw.coerceIn(0, 130) / 130f * 10)
+            else kwh100?.let { Math.round(it.coerceIn(0f, 30f) / 30f * 10) } ?: 0
         Canvas(Modifier.padding(top = 10.dp).fillMaxWidth().height(30.dp)) {
             val half = size.width * 8 / 18f
             segments(8, steps, 0f, half) { SegmentOn }

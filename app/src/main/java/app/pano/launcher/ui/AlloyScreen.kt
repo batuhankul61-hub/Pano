@@ -256,6 +256,13 @@ private fun Core(v: VehicleState, driving: Boolean, modifier: Modifier) {
                 if (gear != null) Digits(gear.name, 56.sp, Gold)
             }
         }
+        // Anlık güç ve ortalama tüketim; şarjda güç hızın altındaki satırda yazar.
+        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            powerText(v.powerKw)?.let {
+                Text(it, color = if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+            averageText(v)?.let { Text(it, color = c.secondary, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+        }
         // Vites sırası yerine tek harf var; altta batarya: dolu dilimler altın, azalınca kırmızı.
         Row(Modifier.fillMaxWidth().padding(horizontal = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             val percent = v.batteryPercent

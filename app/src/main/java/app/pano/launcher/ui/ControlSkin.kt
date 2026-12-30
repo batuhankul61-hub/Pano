@@ -170,6 +170,22 @@ internal fun controlSkin(): ControlSkin {
             textIn = fadeIn(tween(UfukMotionMs / 2)) + slideInVertically(tween(UfukMotionMs)) { it / 4 },
             textOut = fadeOut(tween(UfukMotionMs / 2)) + slideOutVertically(tween(UfukMotionMs)) { -it / 4 },
         )
+        VisualTheme.Clear -> {
+            val edge = BorderStroke(3.dp, c.hairline)
+            val block = RoundedCornerShape(22.dp)
+            ControlSkin(
+                key = block, keyFill = SolidColor(c.raised), keyEdge = edge,
+                onFill = SolidColor(accent), onEdge = null, onInk = onActiveColor(),
+                art = RoundedCornerShape(24.dp), artEdge = edge, artEmpty = SolidColor(c.raised),
+                play = block, playFill = SolidColor(accent), playEdge = null, playInk = onActiveColor(),
+                source = block,
+                track = RoundedCornerShape(8.dp), trackFill = SolidColor(accent),
+                bar = SolidColor(c.background), barItem = SolidColor(c.card),
+                barTop = { drawRect(c.hairline, size = Size(size.width, 3.dp.toPx())) }, divider = c.hairline,
+                card = RoundedCornerShape(28.dp), cardFill = SolidColor(c.card), cardEdge = edge,
+                cardIn = UpIn, cardOut = UpOut, textIn = SoftIn, textOut = SoftOut,
+            )
+        }
         // Renksiz temalar: yuvarlak, sade; önceki görünümleri.
         VisualTheme.Ufuk, VisualTheme.CarPlay, VisualTheme.Classic -> {
             val edge = if (c.isDark) Color(0xFF3A3A3F) else Color(0xFFB8B8C0)

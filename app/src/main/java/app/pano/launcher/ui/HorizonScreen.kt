@@ -134,7 +134,7 @@ internal fun HorizonHome(endInset: Float, modifier: Modifier) {
             Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = HorizonY + 20.dp).width(420.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            VehicleChips(v)
+            VehicleChips(v, onMap = true)
             v.openings?.open.orEmpty().take(2).forEach { OpeningChip(it) }
         }
 
@@ -390,9 +390,11 @@ private fun SkyClock(modifier: Modifier) {
             java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("tr-TR")).format(java.util.Date(now)),
             color = c.text, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Light,
         )
-        weather?.let {
+        // Önce aracın dış sıcaklık sensörü, yoksa hava durumu.
+        val outside = outsideTemp(VehicleHub.state.collectAsState().value)
+        if (outside != null) {
             Text(
-                "${Math.round(it.temperatureC)}° · ${it.description}", color = c.secondary, fontSize = 20.sp,
+                listOfNotNull("$outside°", weather?.description).joinToString(" · "), color = c.secondary, fontSize = 20.sp,
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, maxLines = 1,
             )
         }

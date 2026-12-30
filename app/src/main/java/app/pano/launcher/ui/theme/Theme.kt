@@ -31,6 +31,15 @@ val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
+/** Okunaklı temasının yazısı: ince istenen her yazı yarı kalın, kalan her şey kalın çizilir. */
+private val InterThick = FontFamily(
+    Font(R.font.inter_semibold, FontWeight.Light),
+    Font(R.font.inter_semibold, FontWeight.Normal),
+    Font(R.font.inter_semibold, FontWeight.Medium),
+    Font(R.font.inter_bold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+
 /**
  * Renkler bilinçli olarak neredeyse renksiz: siyah, beyaz ve griler.
  * Renk yalnızca bir şeyin durumunu anlatırken kullanılıyor (mavi = etkin, kırmızı/mavi = sıcak/soğuk).
@@ -63,6 +72,8 @@ data class PanoColors(
     val alloy: Boolean = false,
     /** Ufuk düzeni hız cetveli, çerçeveli harita ve modüllerle çizilir ([app.pano.launcher.ui.TitanHome]). */
     val titan: Boolean = false,
+    /** Ufuk düzeni büyük bloklar, adı yazılı düğmeler ve en altta şarj barıyla çizilir ([app.pano.launcher.ui.ClearHome]). */
+    val clear: Boolean = false,
 )
 
 /** Temanın köşe yarıçapları (tasarım birimi). */
@@ -222,6 +233,50 @@ val TitanPano = PanoColors(
     titan = true,
 )
 
+private val ClearCorners = PanoCorners(panel = 28.dp, tile = 24.dp, control = 22.dp, chip = 14.dp)
+
+/** Okunaklı, gece: siyah zemin, beyaz kalın yazı, tek vurgu sarı. İkincil yazılar da bilerek parlak. */
+val ClearDarkPano = PanoColors(
+    background = Color(0xFF05070B),
+    card = Color(0xFF1B1F29),
+    raised = Color(0xFF343A48),
+    hairline = Color(0xFF4A5163),
+    text = Color.White,
+    secondary = Color(0xFFDDE2EC),
+    tertiary = Color(0xFFA3ABBA),
+    inverseText = Color.Black,
+    glass = Color(0xFF1B1F29),
+    isDark = true,
+    accent = Color(0xFFFFC800),
+    onAccent = Color.Black,
+    map = Color(0xFF0B0E15),
+    bar = Color(0xFF05070B),
+    corners = ClearCorners,
+    speedWeight = FontWeight.Bold,
+    clear = true,
+)
+
+/** Okunaklı, gündüz: beyaz zemin, siyah kalın yazı, koyu kenarlar, tek vurgu lacivert; güneşte okunsun diye. */
+val ClearLightPano = PanoColors(
+    background = Color.White,
+    card = Color(0xFFF1F3F7),
+    raised = Color(0xFFD6DBE4),
+    hairline = Color(0xFF5A6274),
+    text = Color.Black,
+    secondary = Color(0xFF232833),
+    tertiary = Color(0xFF5F6777),
+    inverseText = Color.White,
+    glass = Color(0xFFF1F3F7),
+    isDark = false,
+    accent = Color(0xFF0A3A9E),
+    onAccent = Color.White,
+    map = Color(0xFFF4F5F8),
+    bar = Color.White,
+    corners = ClearCorners,
+    speedWeight = FontWeight.Bold,
+    clear = true,
+)
+
 object Accent {
     val Blue = Color(0xFF0A84FF)
     val Green = Color(0xFF30D158)
@@ -247,11 +302,12 @@ fun PanoTheme(style: StyleSettings, content: @Composable () -> Unit) {
         VisualTheme.HyperX -> HyperPano
         VisualTheme.Alloy -> AlloyPano
         VisualTheme.Titan -> TitanPano
+        VisualTheme.Clear -> if (dark) ClearDarkPano else ClearLightPano
         VisualTheme.Ufuk, VisualTheme.CarPlay, VisualTheme.Classic -> if (dark) DarkPano else LightPano
     }
     CompositionLocalProvider(LocalPano provides colors, LocalStyle provides style, LocalAutoTheme provides auto) {
         MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-            CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Inter, color = colors.text, fontStyle = if (colors.hyper) FontStyle.Italic else null)) {
+            CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = if (colors.clear) InterThick else Inter, color = colors.text, fontStyle = if (colors.hyper) FontStyle.Italic else null)) {
                 content()
             }
         }

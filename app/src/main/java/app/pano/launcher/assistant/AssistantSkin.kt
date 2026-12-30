@@ -131,6 +131,12 @@ internal fun assistantSkin(): AssistantSkin {
                 }
             },
         )
+        VisualTheme.Clear -> AssistantSkin(
+            RoundedCornerShape(28.dp), SolidColor(c.card), BorderStroke(4.dp, c.hairline),
+            RoundedCornerShape(22.dp), RoundedCornerShape(22.dp), SolidColor(c.raised), BorderStroke(3.dp, c.hairline),
+            listen = c.accent ?: c.text, think = c.secondary, speak = if (c.isDark) Color(0xFF3DDC68) else Color(0xFF007A2B),
+            fail = if (c.isDark) Color(0xFFFF5A4D) else Color(0xFFC40012), enter = RiseIn, exit = RiseOut,
+        )
         VisualTheme.CarPlay -> AssistantSkin(
             RoundedCornerShape(40.dp),
             Brush.verticalGradient(if (c.isDark) listOf(Color(0xFF35353B), Color(0xFF1C1C20)) else listOf(Color(0xFFFFFFFF), Color(0xFFF0F0F5))),

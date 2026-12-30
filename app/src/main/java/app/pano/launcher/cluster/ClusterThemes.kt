@@ -67,6 +67,7 @@ internal fun clusterFrame(theme: VisualTheme): ClusterFrame = when (theme) {
     VisualTheme.Alloy -> ClusterFrame(64, bottom = 205)
     VisualTheme.Titan -> ClusterFrame(400)
     VisualTheme.CarPlay -> ClusterFrame(352)
+    VisualTheme.Clear -> ClusterFrame(430)
     VisualTheme.Classic -> ClusterFrame(590)
 }
 
@@ -81,6 +82,7 @@ internal fun ClusterSkin(theme: VisualTheme, d: ClusterData, c: PanoColors) {
         VisualTheme.Alloy -> AlloySkin(d, c, a)
         VisualTheme.Titan -> TitanSkin(d, c, a)
         VisualTheme.CarPlay -> CarPlaySkin(d, c)
+        VisualTheme.Clear -> ClearSkin(d, c, a)
         VisualTheme.Classic -> ClassicSkin(d, c)
     }
 }
@@ -330,6 +332,15 @@ private fun CarPlaySkin(d: ClusterData, c: PanoColors) {
         .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(20.dp)).padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Info(d, c, Color(0xFF4DA3FF), Color.White, 260, Modifier, size = 34, sub = Color(0xCCFFFFFF))
     }
+}
+
+/** Okunaklı: solda düz zemin üstünde çok büyük, kalın hız; altında vites ve yön. */
+@Composable
+private fun ClearSkin(d: ClusterData, c: PanoColors, a: Color) {
+    Art { fade(c.background, 380, 480) }
+    Speed(d, c, 150, FontWeight.Bold, c.text, Modifier.at(64, 96))
+    Gears(d, a, c.tertiary, 40.sp, 26, Modifier.at(68, 258))
+    Info(d, c, a, c.text, 330, Modifier.at(64, 312), size = 44, weight = FontWeight.Bold, sub = c.text)
 }
 
 /** Klasik: siyah zemin, koyu kartlar; ortada ince hız, solda yön/müzik, sağda harita kartı. */
