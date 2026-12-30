@@ -143,6 +143,8 @@ import app.pano.launcher.vehicle.Gear
 import app.pano.launcher.vehicle.Opening
 import app.pano.launcher.vehicle.SpeedSource
 import app.pano.launcher.vehicle.TyreAlert
+import app.pano.launcher.vehicle.VehicleWarning
+import app.pano.launcher.vehicle.tyreWarning
 import app.pano.launcher.vehicle.VehicleHub
 import app.pano.launcher.vehicle.decimal
 import app.pano.launcher.vehicle.shortTemp
@@ -1446,6 +1448,15 @@ private fun NavButton(text: String, bg: Color, fg: Color, modifier: Modifier = M
     }
 }
 
+/** Araç kartındaki durum yazısı. Vites okunamıyorsa ve araç ilerlemiyorsa "PARK" denmez (uydurma olurdu). */
+internal fun driveStatus(gear: Gear?, driving: Boolean): String = when {
+    gear == Gear.R -> "GERİ"
+    driving -> "SÜRÜŞ"
+    gear == Gear.N -> "BOŞ"
+    gear == Gear.P -> "PARK"
+    else -> "VİTES —"
+}
+
 @Composable
 private fun VehicleWidget(modifier: Modifier) {
     val c = glass()
@@ -1462,17 +1473,13 @@ private fun VehicleWidget(modifier: Modifier) {
                     val limit = navSpeedLimit()
                     val over = limit != null && (v.speedKmh ?: 0) > limit
                     Text(v.speedKmh?.toString() ?: "—", color = if (over) Color(0xFFFF453A) else c.text, fontSize = 80.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp, lineHeight = 80.sp)
-                    Text("km/s", color = c.secondary, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp, bottom = 12.dp))
+                    Text("km/sa", color = c.secondary, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp, bottom = 12.dp))
                     if (limit != null) SpeedLimitSign(limit, 60.dp, Modifier.padding(start = 14.dp, bottom = 10.dp))
                 }
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val status = when {
-                        v.gear == Gear.R -> "GERİ"
-                        driving -> "SÜRÜŞ"
-                        v.gear == Gear.N -> "BOŞ"
-                        else -> "PARK"
-                    }
-                    val statusColor by animateColorAsState(if (driving) linkColor() else Accent.Green, tween(MotionMs), label = "durum-rengi")
+                    val status = driveStatus(v.gear, driving)
+                    val statusColor by animateColorAsState(
+                        when { driving -> linkColor(); v.gear == null -> c.secondary; else -> Accent.Green }, tween(MotionMs), label = "durum-rengi")
                     AnimatedContent(
                         targetState = status,
                         transitionSpec = {
@@ -1531,7 +1538,9 @@ private fun VehicleWidget(modifier: Modifier) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             CarIllustration(Modifier.fillMaxSize().padding(vertical = 10.dp), dark = c.dark, background = Color.Transparent)
             // Açık kapı/bagaj/cam yalnızca araçtan okununca gösterilir; önizlemede hiç yok.
-            OpeningsBadge(v.openings?.open.orEmpty(), parked = !driving, Modifier.align(Alignment.TopStart).padding(top = 10.dp))
+            // Lastik kartı sürüş düzeninde kapanır; o zaman lastik uyarısı buraya geçer.
+            val tyre = if (drivingLocked()) tyreWarning(v.tyreAlerts) else null
+            OpeningsBadge(tyre, v.openings?.open.orEmpty(), parked = !driving, Modifier.align(Alignment.TopStart).padding(top = 10.dp))
         }
         // Kilit/bagaj/şarj/ayna düğmeleri araçta komut almadığı için kaldırıldı.
     }
@@ -1542,9 +1551,9 @@ private fun VehicleWidget(modifier: Modifier) {
  * bagaj açıksa üstte küçük bir uyarı satırı çıkar. Liste boşsa hiçbir şey çizilmez.
  */
 @Composable
-private fun OpeningsBadge(open: List<Opening>, parked: Boolean, modifier: Modifier) {
+private fun OpeningsBadge(tyre: VehicleWarning?, open: List<Opening>, parked: Boolean, modifier: Modifier) {
     val c = glass()
-    AnimatedVisibility(open.isNotEmpty(), modifier, enter = fadeIn(tween(MotionMs)), exit = fadeOut(tween(MotionMs))) {
+    AnimatedVisibility(tyre != null || open.isNotEmpty(), modifier, enter = fadeIn(tween(MotionMs)), exit = fadeOut(tween(MotionMs))) {
         Column(
             Modifier.clip(RoundedCornerShape(16.dp)).background(c.chip).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1554,6 +1563,10 @@ private fun OpeningsBadge(open: List<Opening>, parked: Boolean, modifier: Modifi
                     "Araçtan inmeden önce kontrol edin", color = Accent.Red, fontSize = 12.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
                 )
+            }
+            if (tyre != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(if (tyre.major) Accent.Red else TyreWarn))
+                Text(tyre.label, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
             // Kart küçük; en önemli dördü gösterilir, kalanı sayı olarak.
             open.take(4).forEach { item ->

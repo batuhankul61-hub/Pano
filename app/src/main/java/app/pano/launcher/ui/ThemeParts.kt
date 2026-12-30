@@ -3,10 +3,12 @@ package app.pano.launcher.ui
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +19,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +85,15 @@ internal class RouteBrief(
     /** Pano'nun kendi yönlendirmesi sürüyorsa bitirme eylemi. */
     val onStop: (() -> Unit)?, val onOpen: () -> Unit,
 )
+
+/** Yaklaşılan kavşağın şeritleri, haritanın üstünde koyu zeminde; bilinmiyorsa hiçbir şey çizilmez. */
+@Composable
+internal fun RouteLanes(session: NavSession?, modifier: Modifier) {
+    val lanes = session?.takeIf { it.phase == NavPhase.Active && !it.rerouting }?.progress?.lanes
+    if (lanes.isNullOrEmpty()) return
+    val shape = RoundedCornerShape(14.dp)
+    LaneStrip(lanes.take(6), modifier.clip(shape).background(LocalPano.current.glass).border(1.dp, LocalPano.current.hairline, shape))
+}
 
 @Composable
 internal fun rememberRouteBrief(session: NavSession?): RouteBrief {

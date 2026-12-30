@@ -157,6 +157,8 @@ private fun MapFrame(v: VehicleState, session: NavSession?, framed: Boolean, end
             drawRect(Brush.verticalGradient(listOf(Color(0xB311161A), Color.Transparent), endY = 120.dp.toPx()), size = Size(size.width, 120.dp.toPx()))
             cornerMarks(mark)
         }
+        // Rota modülünün hemen üstünde.
+        if (framed) RouteLanes(session, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 20.dp))
         Row(
             Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 18.dp).height(40.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +171,7 @@ private fun MapFrame(v: VehicleState, session: NavSession?, framed: Boolean, end
                         modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(c.glass).padding(horizontal = 14.dp, vertical = 7.dp),
                     )
                 }
-                v.openings?.open.orEmpty().take(2).forEach { OpeningChip(it) }
+                WarningChips(v.warnings)
             }
         }
     }

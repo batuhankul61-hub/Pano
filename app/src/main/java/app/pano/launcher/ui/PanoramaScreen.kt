@@ -551,7 +551,7 @@ private fun StatusChips(v: VehicleState) {
                 modifier = Modifier.clip(SlantShape).background(c.glass).padding(horizontal = 18.dp, vertical = 7.dp),
             )
         }
-        v.openings?.open.orEmpty().take(2).forEach { OpeningChip(it) }
+        WarningChips(v.warnings)
     }
 }
 

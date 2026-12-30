@@ -100,6 +100,33 @@ data class Opening(val label: String, val kind: Kind) {
     val isMajor: Boolean get() = kind != Kind.Window
 }
 
+/** Ana ekranda etiket olarak gösterilen araç uyarısı. [major] kırmızı, değilse turuncu. */
+data class VehicleWarning(val label: String, val major: Boolean)
+
+/**
+ * Bütün temaların gösterdiği araç uyarıları, önem sırasıyla: lastik (en çok bir satır, açık kapıların yerini
+ * doldurmasın), sonra açık kapı/bagaj/kaput ve camlar. Yalnızca aracın kendi sinyalleri; okunamayan şey listede yok.
+ */
+fun vehicleWarnings(tyres: TyreAlerts?, openings: Openings?): List<VehicleWarning> = buildList {
+    tyreWarning(tyres)?.let(::add)
+    openings?.open.orEmpty().forEach { add(VehicleWarning("${it.label} açık", it.isMajor)) }
+}
+
+internal fun tyreWarning(tyres: TyreAlerts?): VehicleWarning? {
+    if (tyres == null || !tyres.any) return null
+    val corners = listOfNotNull(
+        tyres.frontLeft?.let { "Sol ön" to it }, tyres.frontRight?.let { "Sağ ön" to it },
+        tyres.rearLeft?.let { "Sol arka" to it }, tyres.rearRight?.let { "Sağ arka" to it },
+    )
+    return when (corners.size) {
+        0 -> VehicleWarning("Lastik sensörü arızası", major = true)
+        1 -> corners[0].let { (where, alert) -> VehicleWarning("$where lastik: ${alert.label.lowercase(TURKISH)}", alert.severe) }
+        else -> VehicleWarning("${corners.size} lastikte uyarı", corners.any { it.second.severe })
+    }
+}
+
+private val TURKISH = java.util.Locale.forLanguageTag("tr-TR")
+
 /** Hız verisinin nereden geldiği. */
 enum class SpeedSource { Vehicle, Gps, None }
 
@@ -134,6 +161,7 @@ data class VehicleState(
     val charge: ChargeState? = null,
 ) {
     val consumptionKwh100: Float? get() = consumption?.kwh100
+    val warnings: List<VehicleWarning> get() = vehicleWarnings(tyreAlerts, openings)
 }
 
 /**

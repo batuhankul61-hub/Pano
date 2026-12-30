@@ -541,7 +541,7 @@ private fun StatusRow(v: VehicleState) {
                 modifier = Modifier.clip(HyperSlant).background(c.raised).padding(horizontal = 20.dp, vertical = 7.dp),
             )
         }
-        v.openings?.open.orEmpty().take(2).forEach { OpeningChip(it) }
+        WarningChips(v.warnings)
     }
 }
 

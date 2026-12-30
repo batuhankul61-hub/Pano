@@ -47,6 +47,7 @@ import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.Settings
 import app.pano.launcher.ui.LiveMap
 import app.pano.launcher.ui.hasLocationPermission
+import app.pano.launcher.ui.navSpeedLimit
 import app.pano.launcher.ui.rememberMapControls
 import app.pano.launcher.ui.theme.DarkPano
 import app.pano.launcher.ui.theme.LocalPano
@@ -81,7 +82,7 @@ private const val SAFE_BOTTOM = 372
  * Renkler seçili temadan ([LocalPano]); bilinmeyen değer "—" olarak kalır, uydurulmaz.
  */
 @Composable
-fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed: Int? = null, previewPackage: Boolean = false) {
+fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed: Int? = null, sampleLimit: Int? = null, previewPackage: Boolean = false) {
     // Gösterge her zaman gece görünümünde: gündüz hâli olan temalarda (Ufuk, CarPlay, Klasik) BYD'nin koyu katmanları
     // açık zeminde yamalı duruyordu.
     val colors = LocalPano.current.let { if (it.isDark) it else DarkPano }
@@ -93,7 +94,7 @@ fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed
             LocalPano provides colors,
             LocalTextStyle provides LocalTextStyle.current.copy(color = colors.text),
         ) {
-            ClusterCanvas(colors, liveSpeed, sampleSpeed, previewPackage)
+            ClusterCanvas(colors, liveSpeed, sampleSpeed, sampleLimit, previewPackage)
             if (grid) CalibrationGrid()
         }
     }
@@ -145,7 +146,7 @@ internal fun clusterZoom(speedKmh: Int?, steps: Int): Double {
 }
 
 @Composable
-private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: Int?, previewPackage: Boolean) {
+private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: Int?, sampleLimit: Int?, previewPackage: Boolean) {
     val hub by VehicleHub.state.collectAsState()
     val busSpeed by ClusterMap.speed.collectAsState()
     val speed = if (liveSpeed) busSpeed else hub.speedKmh
@@ -180,7 +181,8 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: I
         }
         // Stil gelene kadar harita açık renk boş zemin; göstergede parlamasın.
         if (!controls.ready) Box(Modifier.fillMaxSize().background(colors.background))
-        val data = if (sampleSpeed != null) sample(sampleSpeed) else ClusterData(speed, hub.gear, ClusterNav.guideOf(own, other), music?.title, music?.artist)
+        val data = if (sampleSpeed != null) sample(sampleSpeed, sampleLimit)
+        else ClusterData(speed, hub.gear, ClusterNav.guideOf(own, other), music?.title, music?.artist, navSpeedLimit())
         if (!mapOnly) ClusterSkin(theme, data, colors)
         // OpenStreetMap lisansı gereği veri kaynağı görünür kalmalı.
         val credit = "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
@@ -197,7 +199,7 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: I
 }
 
 /** Tasarım önizlemesinin örnek değerleri; araçta kullanılmaz. */
-private fun sample(speed: Int) = ClusterData(speed, Gear.D, ClusterGuide(icon = 3, distance = "350 m", distanceM = 350, road = "Örnek Cadde"), "Örnek Şarkı", "Örnek Sanatçı")
+private fun sample(speed: Int, limit: Int?) = ClusterData(speed, Gear.D, ClusterGuide(icon = 3, distance = "350 m", distanceM = 350, road = "Örnek Cadde"), "Örnek Şarkı", "Örnek Sanatçı", limit)
 
 /** Güvenli alanın hemen üstündeki kısa bilgi satırı (BYD'nin üst bandının altında, simgelerinin solunda). */
 @Composable

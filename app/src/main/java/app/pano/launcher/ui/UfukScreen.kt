@@ -107,8 +107,8 @@ import app.pano.launcher.ui.theme.onActiveColor
 import app.pano.launcher.vehicle.ChargeState
 import app.pano.launcher.vehicle.ClimateState
 import app.pano.launcher.vehicle.Gear
-import app.pano.launcher.vehicle.Opening
 import app.pano.launcher.vehicle.Openings
+import app.pano.launcher.vehicle.VehicleWarning
 import app.pano.launcher.vehicle.VehicleHub
 import app.pano.launcher.vehicle.VehicleState
 import app.pano.launcher.vehicle.decimal
@@ -375,7 +375,7 @@ private fun CarColumn(compact: Boolean, modifier: Modifier) {
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
             dark = c.isDark, background = Color.Transparent,
         )
-        OpeningsStatus(v.openings, compact)
+        OpeningsStatus(v.openings, v.warnings, compact)
         Spacer(Modifier.height(12.dp))
         // Müzik yalnızca bir şey çalıyorsa yer kaplar.
         NowPlayingStrip(compact)
@@ -414,7 +414,7 @@ private fun CarHeader(compact: Boolean, modifier: Modifier) {
                     )
                 }
                 // Dar alan: bir etiket ve kalanın sayısı.
-                OpeningsStatus(v.openings, compact = true)
+                OpeningsStatus(v.openings, v.warnings, compact = true)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -599,21 +599,20 @@ internal fun durationText(minutes: Int): String {
 }
 
 /**
- * Araç görselinin altındaki, ona ortalı durum satırı. Açık kalan her parça kendi renkli etiketinde
- * (kapı/bagaj/kaput kırmızı, cam turuncu); hiçbiri açık değilse sakin bir "kapalı" satırı.
+ * Araç görselinin altındaki, ona ortalı durum satırı. Lastik uyarısı ve açık kalan her parça kendi renkli
+ * etiketinde (kapı/bagaj/kaput kırmızı, cam turuncu); hiçbiri yoksa sakin bir "kapalı" satırı.
  * Açıklıklar araçtan okunamıyorsa (önizleme) satır boş kalır, uydurma "kapalı" yazılmaz.
  * Yükseklik sabit: içerik değişince araç görseli yerinden oynamaz.
  */
 @Composable
-private fun OpeningsStatus(openings: Openings?, compact: Boolean) {
+private fun OpeningsStatus(openings: Openings?, warnings: List<VehicleWarning>, compact: Boolean) {
     val c = LocalPano.current
-    val open = openings?.open.orEmpty()
     val known = openings != null && !openings.isEmpty
     // Bir etiket ~195 dp: geniş sütuna iki, dar sütuna (sürüş) bir tane sığıyor; kalanı sayı olarak.
     val shown = if (compact) 1 else 2
     Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
         AnimatedContent(
-            targetState = when { open.isNotEmpty() -> open; known -> emptyList(); else -> null },
+            targetState = when { warnings.isNotEmpty() -> warnings; known -> emptyList(); else -> null },
             transitionSpec = { fadeIn(tween(UfukMotionMs)) togetherWith fadeOut(tween(UfukMotionMs)) },
             label = "açıklıklar",
         ) { items ->
@@ -627,23 +626,27 @@ private fun OpeningsStatus(openings: Openings?, compact: Boolean) {
                     )
                 }
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    items.take(shown).forEach { OpeningChip(it) }
-                    if (items.size > shown) {
-                        Text(
-                            "+${items.size - shown}", color = c.secondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    }
+                    WarningChips(items, shown)
                 }
             }
         }
     }
 }
 
+/** İlk [shown] uyarı ve sığmayanların sayısı; satır ya da sütunun içinde kullanılır. */
 @Composable
-internal fun OpeningChip(item: Opening) {
+internal fun WarningChips(warnings: List<VehicleWarning>, shown: Int = 2) {
     val c = LocalPano.current
-    val tone = if (item.isMajor) Accent.Red else Color(0xFFFF9F0A)
+    warnings.take(shown).forEach { WarningChip(it) }
+    if (warnings.size > shown) {
+        Text("+${warnings.size - shown}", color = c.secondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+@Composable
+internal fun WarningChip(item: VehicleWarning) {
+    val c = LocalPano.current
+    val tone = if (item.major) Accent.Red else Color(0xFFFF9F0A)
     Row(
         Modifier.height(40.dp).clip(corner(Corner.Control, 20.dp)).background(tone.copy(alpha = if (c.isDark) 0.18f else 0.12f))
             .padding(start = 12.dp, end = 16.dp),
@@ -651,7 +654,7 @@ internal fun OpeningChip(item: Opening) {
     ) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(tone))
         Text(
-            "${item.label} açık", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            item.label, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 8.dp),
         )
     }

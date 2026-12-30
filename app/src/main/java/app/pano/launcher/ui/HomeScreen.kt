@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -42,6 +43,7 @@ import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.linkColor
 import app.pano.launcher.vehicle.ClimateState
+import app.pano.launcher.vehicle.Gear
 import app.pano.launcher.vehicle.VehicleHub
 import app.pano.launcher.vehicle.decimal
 import app.pano.launcher.vehicle.shortTemp
@@ -119,9 +121,10 @@ private fun VehicleCard(modifier: Modifier) {
     val colors = LocalPano.current
     val context = LocalContext.current
     val vehicle by VehicleHub.state.collectAsState()
+    val driving by VehicleHub.isDriving.collectAsState()
     val locked = vehicle.locked
-    // Vites biliniyorsa o; önizlemede eski "Park" metni (etiket zaten "Önizleme").
-    val gearLabel = vehicle.gear?.label ?: if (vehicle.isPreview) "Park" else null
+    // Vites biliniyorsa o; bilinmiyor ama araç ilerliyorsa "Sürüş"; önizlemede eski "Park" metni (etiket zaten "Önizleme").
+    val gearLabel = vehicle.gear?.label ?: if (driving) Gear.D.label else if (vehicle.isPreview) "Park" else null
     val status = listOfNotNull(
         gearLabel,
         locked?.let { if (it) "Kilitli" else "Kilit açık" },
@@ -129,7 +132,9 @@ private fun VehicleCard(modifier: Modifier) {
     PanoCard(modifier, padding = 36.dp) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text(vehicle.name, color = colors.text, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.6).sp)
+                // Sürüşte aracın adının yerini hız alır; park hâlinde kart eskisi gibi.
+                if (driving) DriveSpeed(vehicle.speedKmh)
+                else Text(vehicle.name, color = colors.text, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.6).sp)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     Icon(
                         if (locked == false) PanoIcons.Unlock else PanoIcons.Lock, contentDescription = null,
@@ -149,6 +154,8 @@ private fun VehicleCard(modifier: Modifier) {
                             .background(colors.raised).padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
+                val warnings = vehicle.warnings
+                if (warnings.isNotEmpty()) Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { WarningChips(warnings) }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -167,6 +174,23 @@ private fun VehicleCard(modifier: Modifier) {
             dark = colors.isDark, background = colors.card,
         )
         // Kilit/bagaj/şarj/ayna düğmeleri araçta komut almadığı için kaldırıldı.
+    }
+}
+
+/** Sürüşte hız ve (Pano'nun rotası biliyorsa) hız sınırı; aşılınca hız kırmızı. Bilinmeyen hız "–" kalır. */
+@Composable
+private fun DriveSpeed(speed: Int?) {
+    val colors = LocalPano.current
+    val limit = navSpeedLimit()
+    val over = limit != null && speed != null && speed > limit
+    Row {
+        Text(
+            speed?.toString() ?: "–", color = when { speed == null -> colors.tertiary; over -> Accent.Red; else -> colors.text },
+            fontSize = 132.sp, lineHeight = 132.sp, fontWeight = FontWeight.Light, letterSpacing = (-5).sp, maxLines = 1, softWrap = false,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), modifier = Modifier.alignByBaseline(),
+        )
+        Text("km/sa", color = colors.secondary, fontSize = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.alignByBaseline().padding(start = 12.dp))
+        if (limit != null) SpeedLimitSign(limit, 92.dp, Modifier.align(Alignment.CenterVertically).padding(start = 24.dp))
     }
 }
 

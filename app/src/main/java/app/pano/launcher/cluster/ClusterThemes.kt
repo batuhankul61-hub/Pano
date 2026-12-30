@@ -50,8 +50,18 @@ import app.pano.launcher.vehicle.Gear
  * x 64–850, y 95–372. Ölçüler 1280×480 tuvalinedir.
  */
 
-/** Göstergede gösterilecek her şey; bilinmeyen değer null. */
-internal class ClusterData(val speed: Int?, val gear: Gear?, val guide: ClusterGuide?, val title: String?, val artist: String?)
+/**
+ * Göstergede gösterilecek her şey; bilinmeyen değer null. [limit] Pano rotasının hız sınırı: yazılmaz (sınırı BYD
+ * katmanı gösteriyor), yalnızca aşılınca hız kırmızı olur.
+ */
+internal class ClusterData(
+    val speed: Int?, val gear: Gear?, val guide: ClusterGuide?, val title: String?, val artist: String?, val limit: Int? = null,
+) {
+    val over: Boolean get() = speed != null && limit != null && speed > limit
+}
+
+/** Hız sınırı aşılınca rakamın rengi; bütün temalarda aynı. */
+private val OverSpeed = Color(0xFFFF5A4D)
 
 /** Haritada aracın durduğu bölge: [left]–[right] arasının ortası, [bottom]'ın üstü. */
 internal class ClusterFrame(val left: Int, val right: Int = 850, val bottom: Int = 372)
@@ -112,7 +122,7 @@ private fun DrawScope.windowMask(r: Rect, radius: Float, brush: Brush) {
 @Composable
 private fun Speed(d: ClusterData, c: PanoColors, size: Int, weight: FontWeight, unit: Color, modifier: Modifier, below: Boolean = false) {
     val number: @Composable () -> Unit = {
-        Text(d.speed?.toString() ?: "—", color = c.text, fontSize = size.sp, lineHeight = size.sp, fontWeight = weight, maxLines = 1, softWrap = false)
+        Text(d.speed?.toString() ?: "—", color = if (d.over) OverSpeed else c.text, fontSize = size.sp, lineHeight = size.sp, fontWeight = weight, maxLines = 1, softWrap = false)
     }
     if (below) Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         number(); Text("km/sa", color = unit, fontSize = 20.sp, lineHeight = 22.sp)
@@ -269,8 +279,8 @@ private fun AlloySkin(d: ClusterData, c: PanoColors, a: Color) {
     }
     Box(Modifier.at(327, 206).width(260.dp), contentAlignment = Alignment.TopCenter) { Gears(d, a, c.tertiary, 26.sp, 20, Modifier) }
     Box(Modifier.at(307, 238).width(300.dp), contentAlignment = Alignment.TopCenter) { Speed(d, c, 92, FontWeight.Bold, a, Modifier, below = true) }
-    val route = ClusterData(d.speed, d.gear, d.guide, null, null)
-    val music = ClusterData(d.speed, d.gear, null, d.title, d.artist)
+    val route = ClusterData(d.speed, d.gear, d.guide, null, null, d.limit)
+    val music = ClusterData(d.speed, d.gear, null, d.title, d.artist, d.limit)
     Info(route, c, a, c.text, 214, Modifier.at(78, 274), size = 34, empty = "Rota yok")
     Info(music, c, a, c.text, 204, Modifier.at(632, 280), sub = a, empty = "Müzik yok")
 }
@@ -288,8 +298,9 @@ private fun TitanSkin(d: ClusterData, c: PanoColors, a: Color) {
         }
         d.speed?.let { s ->
             val y = yOf(s.toFloat())
-            drawLine(a, Offset(106f, bottom), Offset(106f, y), 4f)
-            drawPath(poly(132 to y, 146 to y - 9, 146 to y + 9), a)
+            val mark = if (d.over) OverSpeed else a
+            drawLine(mark, Offset(106f, bottom), Offset(106f, y), 4f)
+            drawPath(poly(132 to y, 146 to y - 9, 146 to y + 9), mark)
         }
         // Harita çerçevesi: yalnızca köşeler.
         val l = 392f; val r = 848f; val t = 98f; val b = 370f; val k = 24f

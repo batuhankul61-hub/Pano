@@ -143,6 +143,10 @@ internal fun AlloyHome(cardOpen: Boolean, endInset: Float, bottomInset: Float, m
             v, session, endInset, if (plates) foot / maxHeight * 0.8f else bottomInset, Modifier.fillMaxSize(),
             controlsBottom = when { !plates -> 28.dp; portrait -> foot + 24.dp; else -> WingHeight + 40.dp },
         ) { MapShade(if (plates) foot else 0.dp) }
+        // Rota levhasının üstünde; harita düğmelerinin solunda, atıf yazısından yukarıda.
+        if (plates) RouteLanes(
+            session, Modifier.align(Alignment.BottomEnd).padding(end = 120.dp, bottom = (if (portrait) foot else WingHeight) + 48.dp),
+        )
 
         AnimatedVisibility(
             plates, enter = fadeIn(tween(UfukMotionMs)) + slideInVertically(tween(UfukMotionMs * 2)) { it / 3 },
@@ -211,7 +215,7 @@ private fun AlloyTop(v: VehicleState, driving: Boolean, showSpeed: Boolean, modi
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 statusLabels(v).forEach { Text(it, color = c.secondary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-                v.openings?.open.orEmpty().take(2).forEach { OpeningChip(it) }
+                WarningChips(v.warnings)
             }
         }
         Spacer(Modifier.weight(1f))

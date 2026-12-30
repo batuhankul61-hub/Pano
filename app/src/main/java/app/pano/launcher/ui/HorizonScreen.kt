@@ -135,7 +135,7 @@ internal fun HorizonHome(endInset: Float, modifier: Modifier) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             VehicleChips(v)
-            v.openings?.open.orEmpty().take(2).forEach { OpeningChip(it) }
+            WarningChips(v.warnings)
         }
 
         SkyRoute(Modifier.align(Alignment.TopCenter).padding(top = 34.dp).width(640.dp))
