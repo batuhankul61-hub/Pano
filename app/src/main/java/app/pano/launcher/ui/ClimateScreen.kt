@@ -135,7 +135,7 @@ private fun ZonePanel(
             TempStepButton(PanoIcons.ChevronUp, "$title sıcaklığını artır", onUp)
             Text(
                 shortTemp(temp),
-                color = tempColor(temp, colors.text), fontSize = 108.sp, fontWeight = if (colors.hyper) FontWeight.Bold else FontWeight.Light,
+                color = tempColor(temp, colors.text), fontSize = 108.sp, fontWeight = if (colors.hyper || colors.clear) FontWeight.Bold else FontWeight.Light,
                 letterSpacing = (-108 * 0.035f).sp, lineHeight = 108.sp, maxLines = 1, softWrap = false,
                 textAlign = TextAlign.Center,
                 // Eşit genişlikli rakamlar: 21° ↔ 22,5° geçişinde rakamlar zıplamasın.
@@ -274,7 +274,7 @@ private fun ToggleTile(
         modifier.height(118.dp).clip(corner(Corner.Tile, 24.dp)).background(bg)
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
             .semantics { contentDescription = description }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = if (colors.clear) 8.dp else 18.dp, vertical = if (colors.clear) 12.dp else 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(32.dp))

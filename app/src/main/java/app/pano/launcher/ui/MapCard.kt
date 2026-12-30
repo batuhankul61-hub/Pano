@@ -373,11 +373,14 @@ internal fun LiveMap(
         pano.hyper -> HyperCity
         pano.alloy -> AlloyCity
         pano.titan -> TitanCity
+        pano.clear && land != null -> ClearCity
         cityFallback -> TitanCity
         else -> null
     }
     val look = MapLook(
-        dark, settings.mapContrast == MapContrast.High, settings.mapText.scale, land?.toArgb(), water?.toArgb(),
+        // Okunaklı: gece kendi parlak yolları, gündüz yüksek karşıtlık; yazılar en az "Büyük".
+        dark, settings.mapContrast == MapContrast.High || (pano.clear && night == null),
+        if (pano.clear) settings.mapText.scale.coerceAtLeast(1.25f) else settings.mapText.scale, land?.toArgb(), water?.toArgb(),
         night = night,
     )
     // Stil ve görünüm ayarı birlikte anahtar: biri değişince stil yeniden yüklenip ayar uygulanır.
@@ -619,6 +622,13 @@ private val TitanCity = CityPalette(
     waterway = "#1F333E", water = "#1B2E38", park = "#1A2222", label = "#BBC7CF", labelHalo = "#12171B",
     building = "#4A565E", buildingOpacity = 0.9f, sideLight = true, route = "#A5E1FF", routeGlow = "#2F7EA6",
     arrow = app.pano.launcher.R.drawable.ic_titan_arrow,
+)
+
+/** Okunaklı: siyah zeminde açık gri yollar, beyaz yazılar, sarı rota. */
+private val ClearCity = CityPalette(
+    casing = "#0B0E15", motorway = "#C9D0DC", major = "#9AA3B3", minor = "#596273", path = "#2E3441", rail = "#2E3441",
+    waterway = "#1E4470", water = "#173658", park = "#12221C", label = "#FFFFFF", labelHalo = "#000000",
+    building = "#262C38", buildingOpacity = 0.6f, sideLight = false, route = "#FFC800", routeGlow = "#7A5A00",
 )
 
 /** Rota dışındaki yol katmanları değil (raylar, iskeleler, düşük yakınlıktaki silik yollar). */

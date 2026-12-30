@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -146,6 +147,7 @@ import app.pano.launcher.vehicle.TyreAlert
 import app.pano.launcher.vehicle.VehicleWarning
 import app.pano.launcher.vehicle.tyreWarning
 import app.pano.launcher.vehicle.VehicleHub
+import app.pano.launcher.vehicle.VehicleState
 import app.pano.launcher.vehicle.decimal
 import app.pano.launcher.vehicle.shortTemp
 import kotlinx.coroutines.delay
@@ -393,6 +395,12 @@ private fun CompactCarPlay(screen: Screen, climate: ClimateState, onNavigate: (S
             Rail(screen, onNavigate, Modifier.width(108.dp).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 MapWidget(Modifier.weight(1f).fillMaxWidth())
+                // Bu düzende araç ve tüketim kartları yok; güç, ortalama ve dış sıcaklık burada.
+                val vehicle by VehicleHub.state.collectAsState()
+                Column(Modifier.fillMaxWidth().glass(c, RoundedCornerShape(30.dp)).padding(horizontal = 24.dp, vertical = 12.dp)) {
+                    if (vehicle.isPreview) Text("Önizleme", color = c.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    DriveStats(vehicle)
+                }
                 Row(Modifier.fillMaxWidth().height(92.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ClimateStrip(climate, onNavigate, Modifier.weight(1f).fillMaxHeight())
                     Box(
@@ -1407,7 +1415,7 @@ private fun RouteSummary(s: NavSession, onSearch: () -> Unit, onStarted: () -> U
             }
         }
         Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val main: @Composable RowScope.() -> Unit = {
             if (s.phase == NavPhase.Preview) {
                 NavButton("Başlat", Accent.Green, Color.White, Modifier.weight(1f), enabled = route != null) {
                     PanoNav.start(context)
@@ -1419,13 +1427,26 @@ private fun RouteSummary(s: NavSession, onSearch: () -> Unit, onStarted: () -> U
             } else {
                 NavButton("Navigasyonu bitir", Color(0xFFFF453A), Color.White, Modifier.weight(1f)) { PanoNav.stop() }
             }
-            NavButton("Başka yer", c.chip, c.text, onClick = onSearch)
-            NavButton("Haritalar'da aç", c.chip, c.text) {
-                val d = s.destination
-                Launch.intent(
-                    context,
-                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:${d.lat},${d.lon}?q=${d.lat},${d.lon}(${android.net.Uri.encode(d.name)})")),
-                )
+        }
+        val openInMaps = {
+            val d = s.destination
+            Launch.intent(
+                context,
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:${d.lat},${d.lon}?q=${d.lat},${d.lon}(${android.net.Uri.encode(d.name)})")),
+            )
+        }
+        if (LocalPano.current.clear) {
+            // Büyük yazıda üç düğme yan yana sığmıyor, "Başlat" eziliyordu: asıl düğme kendi satırında.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), content = main)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NavButton("Başka yer", c.chip, c.text, Modifier.weight(1f), onClick = onSearch)
+                NavButton("Haritalar'da aç", c.chip, c.text, Modifier.weight(1.25f)) { openInMaps() }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                main()
+                NavButton("Başka yer", c.chip, c.text, onClick = onSearch)
+                NavButton("Haritalar'da aç", c.chip, c.text) { openInMaps() }
             }
         }
         if (s.phase == NavPhase.Preview) {
@@ -1542,7 +1563,31 @@ private fun VehicleWidget(modifier: Modifier) {
             val tyre = if (drivingLocked()) tyreWarning(v.tyreAlerts) else null
             OpeningsBadge(tyre, v.openings?.open.orEmpty(), parked = !driving, Modifier.align(Alignment.TopStart).padding(top = 10.dp))
         }
+        // Sürüşte Tüketim ve hava kartları kapanır; bilgileri burada kalır.
+        if (drivingLocked()) DriveStats(v)
         // Kilit/bagaj/şarj/ayna düğmeleri araçta komut almadığı için kaldırıldı.
+    }
+}
+
+/** Sürüş düzeninde araç kartının altı, dar düzende haritanın altı: anlık güç, ortalama tüketim, dış sıcaklık. Bilinmeyen "—". */
+@Composable
+private fun DriveStats(v: VehicleState) {
+    val c = glass()
+    val outside = outsideTemp(v)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf(
+            "Anlık" to powerText(v.powerKw),
+            "kWh/100 km" to v.shownConsumption?.let { decimal(it.kwh100) },
+            "Dış" to outside?.let { "$it°" },
+        ).forEachIndexed { i, (label, value) ->
+            Column {
+                Text(
+                    value ?: "—", fontSize = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.6).sp, maxLines = 1, softWrap = false,
+                    color = when { value == null -> c.secondary; i == 0 && (v.powerKw ?: 0) < 0 -> Accent.Green; else -> c.text },
+                )
+                Text(label, color = c.secondary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -1633,7 +1678,7 @@ private fun ClockWidget(modifier: Modifier) {
         if (w != null) {
             Icon(weatherIcon(w), contentDescription = null, tint = weatherTint(w), modifier = Modifier.size(34.dp))
             Text(
-                deg(w.temperatureC), color = c.text, fontSize = 44.sp, fontWeight = FontWeight.Light,
+                "${outsideTemp(VehicleHub.state.collectAsState().value) ?: Math.round(w.temperatureC)}°", color = c.text, fontSize = 44.sp, fontWeight = FontWeight.Light,
                 letterSpacing = (-1.5).sp, modifier = Modifier.padding(start = 8.dp),
             )
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 12.dp).widthIn(max = 120.dp)) {
@@ -2039,6 +2084,10 @@ private fun ConsumptionWidget(modifier: Modifier) {
             if (scope != null) {
                 Text(scope, color = c.secondary.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
             }
+        }
+        powerText(v.powerKw)?.let {
+            Text(it, color = if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, fontSize = 24.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+            Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(36.dp).background(c.chip))
         }
         Text(v.consumptionKwh100?.let(::decimal) ?: "—", color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.6).sp)
         Text("kWh/100", color = c.secondary, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))

@@ -23,9 +23,15 @@ class ClusterPackageTest {
         assertEquals(80, o.getJSONObject("muzik").getString("ad").length)
     }
 
-    /** Paketin tanıdığı adlar: Pano-gosterge/paket/tema/Durum.qml `temalar`. Yeni tema eklenince pakete de eklenmeli. */
+    /** Paketin tanıdığı adlar: Pano-gosterge/paket/tema/Durum.qml `temalar`. Yeni tema eklenince pakete de eklenmeli ya da `packageTheme` ile karşılığı verilmeli. */
     @Test fun `tema adları paketle aynı`() {
         val paket = setOf("Ufuk", "Horizon", "Panorama", "HyperX", "Alloy", "Titan", "CarPlay", "Classic")
-        assertTrue(VisualTheme.entries.all { it.name in paket })
+        assertTrue(VisualTheme.entries.all { ClusterPackage.packageTheme(it) in paket })
+    }
+
+    @Test
+    fun `okunakli temanin pakette karsiligi panoramik, digerleri kendi adi`() {
+        assertEquals("Panorama", ClusterPackage.packageTheme(VisualTheme.Clear))
+        assertEquals("Titan", ClusterPackage.packageTheme(VisualTheme.Titan))
     }
 }

@@ -150,6 +150,8 @@ data class VehicleState(
     val tyresKpa: TyrePressures? = null,
     val locked: Boolean? = null,
     val consumption: Consumption? = null,
+    /** Motorun anlık gücü (kW), eksi = geri kazanım. Önizlemede yalnızca debug ayarıyla örnek değer. */
+    val powerKw: Int? = null,
     /** Kapı/bagaj/cam durumu; önizlemede her zaman null (uydurma "kapalı" gösterilmez). */
     val openings: Openings? = null,
     /** Aracın TPMS uyarıları; sinyal yoksa null ve arayüz yalnızca değeri gösterir. */
@@ -162,6 +164,9 @@ data class VehicleState(
 ) {
     val consumptionKwh100: Float? get() = consumption?.kwh100
     val warnings: List<VehicleWarning> get() = vehicleWarnings(tyreAlerts, openings)
+
+    /** "Önizleme" etiketi tüketimin yanında durmayan ekranlar için: örnek ortalama gösterilmez. */
+    val shownConsumption: Consumption? get() = consumption?.takeIf { !isPreview || powerKw != null }
 }
 
 /**
@@ -205,6 +210,14 @@ object VehicleHub {
     )
     private const val PREVIEW_CHARGE_BATTERY = 57
 
+    /**
+     * Emülatörde sürüş görünümünü (hız, anlık güç, ortalama tüketim, dış sıcaklık) denemek için örnek;
+     * yalnızca debug sürümde, `pano_debug.xml` içinde `preview_drive` = true. Güç `preview_power`, batarya yüzdesi `preview_battery` (int) ile değişir.
+     */
+    private const val PREVIEW_DRIVE_POWER = 18
+
+    @Volatile private var previewDrivePower: Int? = null
+    @Volatile private var previewDriveBattery: Int? = null
     @Volatile private var previewCharging = false
     @Volatile private var lastChargeLog: String? = null
 
@@ -225,6 +238,11 @@ object VehicleHub {
         if (job?.isActive == true) return
         previewCharging = BuildConfig.DEBUG &&
             app.getSharedPreferences("pano_debug", Context.MODE_PRIVATE).getBoolean("preview_charging", false)
+        if (BuildConfig.DEBUG) {
+            val p = app.getSharedPreferences("pano_debug", Context.MODE_PRIVATE)
+            if (p.getBoolean("preview_drive", false)) previewDrivePower = p.getInt("preview_power", PREVIEW_DRIVE_POWER)
+            previewDriveBattery = p.getInt("preview_battery", -1).takeIf { it in 0..100 }
+        }
         scope.launch { isDriving.collect { Log.i(TAG, if (it) "SÜRÜŞ" else "PARK") } }
         job = scope.launch {
             val byd = BydBus.init(app)
@@ -269,7 +287,12 @@ object VehicleHub {
                     charge = PREVIEW_CHARGE, batteryPercent = PREVIEW_CHARGE_BATTERY,
                     gear = Gear.P, speedKmh = null, speedSource = SpeedSource.None,
                 )
-            } else preview
+            } else previewDrivePower?.let {
+                preview.copy(
+                    gear = Gear.D, speedKmh = 82, speedSource = SpeedSource.None, powerKw = it, outsideTempC = 21,
+                    batteryPercent = previewDriveBattery ?: preview.batteryPercent,
+                )
+            } ?: preview
         }
         val busSpeed = runCatching { BydSignals.speedKmh() }.getOrNull()
         val charge = runCatching { BydCharging.read() }.onFailure { Log.w(TAG, "şarj okunamadı: $it") }.getOrNull()
@@ -279,6 +302,10 @@ object VehicleHub {
             Log.i(TAG, "şarj: ${chargeLog ?: "sinyal yok"}")
         }
         val speed = busSpeed ?: gps
+        val gear = runCatching { BydSignals.gear() }.getOrNull()
+        val moving = gear == Gear.D || gear == Gear.R || (speed ?: 0) > DRIVING_KMH
+        // Şarjda motor gücü anlamsız; o ekranda şarj gücü yazar.
+        val power = if (charge?.isActive == true && !moving) null else runCatching { BydPower.read() }.getOrNull()
         return VehicleState(
             isPreview = false,
             speedKmh = speed,
@@ -287,7 +314,8 @@ object VehicleHub {
                 gps != null -> SpeedSource.Gps
                 else -> SpeedSource.None
             },
-            gear = runCatching { BydSignals.gear() }.getOrNull(),
+            gear = gear,
+            powerKw = power,
             batteryPercent = runCatching { BydSignals.batteryPercent() }.getOrNull(),
             rangeKm = runCatching { BydSignals.rangeKm() }.getOrNull(),
             outsideTempC = slow.outsideTempC,

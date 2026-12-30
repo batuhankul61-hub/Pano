@@ -264,6 +264,18 @@ private fun Battery(v: VehicleState, modifier: Modifier) {
     }
 }
 
+/** Anlık güç ve altında ortalama tüketim; bilinmeyen çizilmez. */
+@Composable
+private fun Energy(v: VehicleState, modifier: Modifier = Modifier) {
+    val c = LocalPano.current
+    Column(modifier) {
+        powerText(v.powerKw)?.let { Thin(it, 32.sp, if ((v.powerKw ?: 0) < 0) Accent.Green else c.text, weight = FontWeight.Normal) }
+        averageText(v)?.let {
+            Text(it, color = c.secondary, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
 @Composable
 private fun TitanColumn(v: VehicleState, driving: Boolean, modifier: Modifier) {
     val main = mainReadout(v, driving)
@@ -276,6 +288,7 @@ private fun TitanColumn(v: VehicleState, driving: Boolean, modifier: Modifier) {
             if (limit != null) SpeedLimitSign(limit, 80.dp, Modifier.padding(bottom = 18.dp))
             SpeedBlock(v, driving)
             Spacer(Modifier.weight(1f))
+            Energy(v, Modifier.padding(bottom = 22.dp))
             Battery(v, Modifier.fillMaxWidth())
         }
     }
@@ -286,7 +299,10 @@ private fun TitanHeader(v: VehicleState, driving: Boolean, modifier: Modifier) {
     val main = mainReadout(v, driving)
     Row(modifier.padding(start = 18.dp, end = 26.dp, top = Gap, bottom = Gap)) {
         Ruler(v.speedKmh, main.over, Modifier.width(112.dp).fillMaxHeight())
-        SpeedBlock(v, driving, Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 16.dp))
+        Column(Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 16.dp)) {
+            SpeedBlock(v, driving)
+            Energy(v, Modifier.padding(start = 6.dp, top = 12.dp))
+        }
         Column(Modifier.width(300.dp).fillMaxHeight().padding(vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
             GearRow(v, driving)
             val limit = main.limit
