@@ -372,6 +372,7 @@ internal fun LiveMap(
         pano.hyper -> HyperCity
         pano.alloy -> AlloyCity
         pano.titan -> TitanCity
+        pano.dawn -> DawnCity
         pano.clear && land != null -> ClearCity
         cityFallback -> TitanCity
         else -> null
@@ -619,6 +620,14 @@ private val TitanCity = CityPalette(
     casing = "#141A1E", motorway = "#8C9BA5", major = "#667580", minor = "#3F4A52", path = "#252D32", rail = "#2A3237",
     waterway = "#1F333E", water = "#1B2E38", park = "#1A2222", label = "#BBC7CF", labelHalo = "#12171B",
     building = "#4A565E", buildingOpacity = 0.9f, sideLight = true, route = "#A5E1FF", routeGlow = "#2F7EA6",
+    arrow = app.pano.launcher.R.drawable.ic_titan_arrow,
+)
+
+/** Şafak: lacivert zeminde mavi-gri yollar, açık mavi rota. */
+private val DawnCity = CityPalette(
+    casing = "#0A1026", motorway = "#7C93DC", major = "#5468AC", minor = "#34437A", path = "#1A2348", rail = "#1E2850",
+    waterway = "#12295C", water = "#0F2350", park = "#0C1C30", label = "#B4C1E8", labelHalo = "#070B1E",
+    building = "#1C2750", buildingOpacity = 0.85f, sideLight = true, route = "#8FB4FF", routeGlow = "#2F5BD0",
     arrow = app.pano.launcher.R.drawable.ic_titan_arrow,
 )
 

@@ -27,7 +27,7 @@ class ClusterPackageTest {
 
     /** Paketin tanıdığı adlar: Pano-gosterge/paket/tema/Durum.qml `temalar`. Yeni tema eklenince pakete de eklenmeli ya da `packageTheme` ile karşılığı verilmeli. */
     @Test fun `tema adları paketle aynı`() {
-        val paket = setOf("Ufuk", "Horizon", "Panorama", "HyperX", "Alloy", "Titan", "CarPlay", "Classic", "Clear")
+        val paket = setOf("Ufuk", "Horizon", "Panorama", "HyperX", "Alloy", "Titan", "CarPlay", "Classic", "Clear", "Cift")
         assertTrue(VisualTheme.entries.all { ClusterPackage.packageTheme(it) in paket })
     }
 

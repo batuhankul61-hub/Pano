@@ -66,6 +66,7 @@ private fun preview(theme: VisualTheme): Int = when (theme) {
     VisualTheme.HyperX -> R.drawable.theme_hyperx
     VisualTheme.Alloy -> R.drawable.theme_alloy
     VisualTheme.Titan -> R.drawable.theme_titan
+    VisualTheme.Cift -> R.drawable.theme_cift
     VisualTheme.Clear -> R.drawable.theme_clear
     VisualTheme.CarPlay -> R.drawable.theme_carplay
     VisualTheme.Classic -> R.drawable.theme_classic
@@ -185,6 +186,7 @@ fun ThemePicker(modifier: Modifier = Modifier) {
             }
 
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+            if (style.look == VisualTheme.Cift) WallpaperRow()
             Row(Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Gündüz / Gece", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {

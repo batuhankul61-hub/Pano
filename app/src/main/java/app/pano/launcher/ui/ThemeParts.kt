@@ -173,7 +173,8 @@ internal fun NavSession?.active(): NavSession? = this?.takeIf { it.phase != NavP
 internal fun ThemedMap(
     v: VehicleState, session: NavSession?, endInset: Float, bottomInset: Float, modifier: Modifier,
     startInset: Float = 0f, pressedStart: Dp = 24.dp, controlsBottom: Dp = 28.dp,
-    dark: Boolean = true, /** Eğik, ufka uzanan görüş; kapalıysa düz kuş bakışı. */ tilted: Boolean = true, shade: @Composable BoxScope.() -> Unit = {},
+    dark: Boolean = true, /** Eğik, ufka uzanan görüş; kapalıysa düz kuş bakışı. */ tilted: Boolean = true,
+    /** Atfın alttan boşluğu; null = harita düğmelerinin altı. */ creditBottom: Dp? = null, shade: @Composable BoxScope.() -> Unit = {},
 ) {
     val c = LocalPano.current
     val context = LocalContext.current
@@ -207,8 +208,8 @@ internal fun ThemedMap(
             "© OpenFreeMap © OpenMapTiles © OpenStreetMap",
             color = c.secondary, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium,
             modifier = when {
-                endInset > 0f -> Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 8.dp)
-                else -> Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = (controlsBottom - 20.dp).coerceAtLeast(6.dp))
+                endInset > 0f -> Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = creditBottom ?: 8.dp)
+                else -> Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = creditBottom ?: (controlsBottom - 20.dp).coerceAtLeast(6.dp))
             },
         )
     }

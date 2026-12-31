@@ -131,6 +131,11 @@ internal fun assistantSkin(): AssistantSkin {
                 }
             },
         )
+        VisualTheme.Cift -> AssistantSkin(
+            RoundedCornerShape(28.dp), Brush.verticalGradient(listOf(Color(0xF5141D44), Color(0xF50A1028))), BorderStroke(1.dp, c.hairline),
+            CircleShape, CircleShape, SolidColor(c.raised), null,
+            listen = Color(0xFF7FA6FF), think = c.secondary, speak = Color(0xFFB58CFF), fail = Color(0xFFFF7A7A), enter = RiseIn, exit = RiseOut,
+        )
         VisualTheme.Clear -> AssistantSkin(
             RoundedCornerShape(32.dp), SolidColor(c.card), BorderStroke(1.5.dp, c.hairline),
             CircleShape, CircleShape, SolidColor(c.raised), null,

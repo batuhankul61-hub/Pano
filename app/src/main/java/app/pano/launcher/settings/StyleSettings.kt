@@ -25,6 +25,8 @@ enum class VisualTheme(val label: String, val layout: LayoutStyle, val nightOnly
     Titan("Titan", LayoutStyle.Ufuk, nightOnly = true),
     /** Kutusuz, ince rakamlı; kayıtlı seçim bozulmasın diye adı Clear (eski Okunaklı). */
     Clear("Sade", LayoutStyle.Ufuk),
+    /** Manzara zeminli; göstergedeki eşi "Çift Kadran" olduğu için adı paketteki gibi Cift. */
+    Cift("Şafak", LayoutStyle.Ufuk, nightOnly = true),
     /** Kartları dar: en büyük yazı sığmıyor. */
     CarPlay("CarPlay", LayoutStyle.CarPlay, maxTextSize = ThemeTextSize.Large),
     Classic("Klasik", LayoutStyle.Pano);
@@ -118,6 +120,8 @@ data class StyleSettings(
     val mapContrast: MapContrast = MapContrast.Normal,
     val mapText: MapTextSize = MapTextSize.Normal,
     val routeColor: RouteColor = RouteColor.Blue,
+    /** Şafak'ın duvar kağıdı: cihazdaki dosyanın adı, boş = şafak manzarası (`ui/Wallpapers.kt`). */
+    val wallpaper: String = "",
     /** Normal'den farklı seçilen temalar. */
     val textSizes: Map<VisualTheme, ThemeTextSize> = emptyMap(),
 ) {
@@ -167,6 +171,7 @@ object Settings {
             mapContrast = enumOr(p.getString("mapContrast", null), d.mapContrast),
             mapText = enumOr(p.getString("mapText", null), d.mapText),
             routeColor = enumOr(p.getString("routeColor", null), d.routeColor),
+            wallpaper = p.getString("wallpaper", null) ?: d.wallpaper,
             textSizes = VisualTheme.entries.associateWith { enumOr(p.getString(TEXT_SIZE + it.name, null), ThemeTextSize.Normal) }
                 .filterValues { it != ThemeTextSize.Normal },
         )
@@ -192,6 +197,7 @@ object Settings {
             ?.putString("mapContrast", s.mapContrast.name)
             ?.putString("mapText", s.mapText.name)
             ?.putString("routeColor", s.routeColor.name)
+            ?.putString("wallpaper", s.wallpaper)
             ?.apply { VisualTheme.entries.forEach { putString(TEXT_SIZE + it.name, (s.textSizes[it] ?: ThemeTextSize.Normal).name) } }
             ?.apply { obsolete.forEach { remove(it) } }
             ?.apply()

@@ -145,7 +145,7 @@ private val CarColumnWidth = 500.dp
 private val CarColumnCompactWidth = 400.dp
 
 /** Rota önizlemesinde "Nereye?" kartının kapladığı harita oranı (sağdan). */
-private const val NavNarrowInset = 0.56f
+internal const val NavNarrowInset = 0.56f
 
 /** Alt çubuğun yüksekliği. */
 internal val BarHeight = 112.dp
@@ -219,6 +219,16 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
         // Dikey ekranda tuval 900×1600 olur (LocalPortrait): araç sütunu üst başlığa, alt çubuk iki sıraya döner.
         DesignCanvas(portraitAware = true) {
             val portrait = LocalPortrait.current
+            // Şafak: manzara ya da harita ekranın tamamında, alt çubuğun da altında.
+            if (colors.dawn) {
+                val session by PanoNav.state.collectAsState()
+                val narrow = panel == UfukPanel.Nav && session != null
+                val barShare = DawnPortraitBarHeight / 1600.dp
+                DawnBackdrop(
+                    endInset = if (narrow && !portrait) NavNarrowInset else 0f,
+                    bottomInset = if (narrow && portrait) barShare + (1f - barShare) * NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
+                )
+            }
             Column(Modifier.fillMaxSize().returnZoom()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     // Rota seçilince "Nereye?" kartı haritanın sağ yarısına (dikeyde alt kısmına) çekilir;
@@ -237,7 +247,7 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     val alloy = colors.alloy
                     val titan = colors.titan
                     val clear = colors.clear
-                    val compact = (driving || navActive) && !horizon && !panorama && !hyper && !alloy && !titan && !clear
+                    val compact = (driving || navActive) && !horizon && !panorama && !hyper && !alloy && !titan && !clear && !colors.dawn
                     val carColumn by animateDpAsState(
                         if (compact) CarColumnCompactWidth else CarColumnWidth, tween(UfukMotionMs * 2), label = "araç-sütunu",
                     )
@@ -247,6 +257,7 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                         alloy -> 0.dp
                         titan -> TitanColumnWidth
                         clear -> ClearColumnWidth
+                        colors.dawn -> if (navNarrow) 0.dp else DawnColumnWidth
                         else -> carColumn
                     }
                     // Dikey başlığın ölçülen boyu: kartlar, banner ve görüşme kartı haritanın üstünden başlar.
@@ -257,6 +268,7 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                         hyper -> HyperTopHeight
                         alloy -> AlloyTopHeight
                         titan -> if (portrait) TitanHeaderHeight else 0.dp
+                        colors.dawn -> if (portrait && !navNarrow) DawnHeaderHeight else 0.dp
                         portrait -> headerHeight
                         else -> 0.dp
                     }
@@ -285,6 +297,9 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                             endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
                             bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
                         )
+                    } else if (colors.dawn) {
+                        LaunchedEffect(Unit) { UfukBannerArea.end = 320.dp }
+                        DawnHome(cardOpen = panel != null, preview = navSession?.let { it.phase == NavPhase.Preview && it.route != null } == true, modifier = Modifier.fillMaxSize())
                     } else if (clear) {
                         ClearHome(
                             endInset = if (navNarrow && !portrait) NavNarrowInset else 0f, bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f,
@@ -341,6 +356,11 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     ClearBar(
                         climate, screen, panel, ufukDrivingLocked(), onNavigate,
                         Modifier.fillMaxWidth().height(ClearBarHeight),
+                    )
+                } else if (colors.dawn) {
+                    DawnBar(
+                        climate, screen, panel, volume, ufukDrivingLocked(), onNavigate,
+                        Modifier.fillMaxWidth().height(if (portrait) DawnPortraitBarHeight else DawnBarHeight),
                     )
                 } else BottomBar(
                     climate, screen, panel, volume, onNavigate,
@@ -1235,7 +1255,7 @@ private fun tabular() = androidx.compose.material3.LocalTextStyle.current.copy(f
 
 /** Sıcaklık: oklar ≥72 dp, sayıya dokununca klima kartı açılır. Sayının kutusu sabit genişlikte. */
 @Composable
-private fun BarTemp(
+internal fun BarTemp(
     who: String, value: Float, step: Float, off: Boolean, onDown: () -> Unit, onUp: () -> Unit, onOpen: () -> Unit,
     compact: Boolean = false,
 ) {
@@ -1788,7 +1808,7 @@ private fun rememberUfukVolume(): UfukVolume {
 
 /** Ses: − / hoparlör (sessize al) / +. Medya ses akışını değiştirir. */
 @Composable
-private fun VolumeControl(volume: UfukVolume, compact: Boolean = false) {
+internal fun VolumeControl(volume: UfukVolume, compact: Boolean = false) {
     val c = LocalPano.current
     val button = if (compact) 64.dp else 72.dp
     Row(verticalAlignment = Alignment.CenterVertically) {

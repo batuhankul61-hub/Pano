@@ -170,6 +170,19 @@ internal fun controlSkin(): ControlSkin {
             textIn = fadeIn(tween(UfukMotionMs / 2)) + slideInVertically(tween(UfukMotionMs)) { it / 4 },
             textOut = fadeOut(tween(UfukMotionMs / 2)) + slideOutVertically(tween(UfukMotionMs)) { -it / 4 },
         )
+        VisualTheme.Cift -> ControlSkin(
+            key = RoundedCornerShape(24.dp), keyFill = SolidColor(Color.White.copy(alpha = 0.10f)), keyEdge = null,
+            onFill = SolidColor(Color.White.copy(alpha = 0.22f)), onEdge = null, onInk = Color.White,
+            art = RoundedCornerShape(24.dp), artEdge = null,
+            artEmpty = Brush.verticalGradient(listOf(Color(0xFF14235C), Color(0xFF6E8AE0), Color(0xFF8E93D6), Color(0xFF1D2560))),
+            play = CircleShape, playFill = SolidColor(Color.White), playEdge = null, playInk = Color(0xFF0A1230),
+            source = CircleShape,
+            track = RoundedCornerShape(6.dp), trackFill = SolidColor(Color.White),
+            bar = Brush.verticalGradient(listOf(Color(0xFF111A3C), Color(0xFF060A1C))), barItem = null,
+            barTop = { drawRect(Color.White.copy(alpha = 0.14f), size = Size(size.width, 1.dp.toPx())) }, divider = Color.White.copy(alpha = 0.18f),
+            card = RoundedCornerShape(28.dp), cardFill = Brush.verticalGradient(listOf(Color(0xFF141D44), Color(0xFF0A1028))), cardEdge = BorderStroke(1.dp, c.hairline),
+            cardIn = UpIn, cardOut = UpOut, textIn = SoftIn, textOut = SoftOut,
+        )
         VisualTheme.Clear -> {
             val chip = SolidColor(c.raised)
             ControlSkin(

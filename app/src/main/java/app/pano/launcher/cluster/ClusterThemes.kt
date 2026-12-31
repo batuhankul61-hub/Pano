@@ -81,6 +81,7 @@ internal fun clusterFrame(theme: VisualTheme): ClusterFrame = when (theme) {
     VisualTheme.Titan -> ClusterFrame(400)
     VisualTheme.CarPlay -> ClusterFrame(352)
     VisualTheme.Clear -> ClusterFrame(430)
+    VisualTheme.Cift -> ClusterFrame(430)
     VisualTheme.Classic -> ClusterFrame(590)
 }
 
@@ -95,7 +96,8 @@ internal fun ClusterSkin(theme: VisualTheme, d: ClusterData, c: PanoColors) {
         VisualTheme.Alloy -> AlloySkin(d, c, a)
         VisualTheme.Titan -> TitanSkin(d, c, a)
         VisualTheme.CarPlay -> CarPlaySkin(d, c)
-        VisualTheme.Clear -> ClearSkin(d, c, a)
+        // Asıl görünümü gösterge paketindeki "Çift Kadran"; paket yoksa kutusuz sade düzen.
+        VisualTheme.Clear, VisualTheme.Cift -> ClearSkin(d, c, a)
         VisualTheme.Classic -> ClassicSkin(d, c)
     }
 }

@@ -102,6 +102,7 @@ fun AssistantOverlay() {
             style.look == VisualTheme.Clear -> ClearBarHeight + 16.dp
             !portrait -> 150.dp
             style.look == VisualTheme.HyperX -> HyperPortraitBarHeight + 24.dp
+            style.look == VisualTheme.Cift -> 232.dp
             else -> 208.dp
         }
         Box(Modifier.fillMaxSize().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
