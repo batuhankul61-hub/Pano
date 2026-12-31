@@ -356,8 +356,9 @@ internal fun NavScreen(modifier: Modifier, onClose: () -> Unit) {
     LaunchedEffect(query) {
         if (query.trim().length < 2) { results = emptyList(); searching = false; return@LaunchedEffect }
         searching = true
-        kotlinx.coroutines.delay(350) // yazarken her harfte istek atılmasın
-        results = RouteEngine.search(query, here?.latitude, here?.longitude)
+        kotlinx.coroutines.delay(500) // yazarken her harfte istek atılmasın
+        val origin = PanoNav.searchOrigin(context)
+        results = RouteEngine.search(query, origin?.first, origin?.second)
         searching = false
     }
 

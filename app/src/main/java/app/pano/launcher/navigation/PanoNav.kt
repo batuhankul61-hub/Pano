@@ -309,6 +309,20 @@ object PanoNav {
             ?.also { lastLocation = it }
     }
 
+    /**
+     * Yer aramasının merkezi (enlem, boylam). Araç yeni açıldığında ya da kapalı otoparkta konum henüz
+     * yoksa son bilinen kullanılır; yalnızca aramada geçerlidir, uzaklık ya da rota buna göre hesaplanmaz.
+     */
+    fun searchOrigin(context: Context): Pair<Double, Double>? {
+        init(context)
+        (bestLastKnown(context) ?: lastLocation)?.let {
+            prefs?.edit()?.putString("search_origin", "${it.latitude},${it.longitude}")?.apply()
+            return it.latitude to it.longitude
+        }
+        val saved = prefs?.getString("search_origin", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() }
+        return if (saved?.size == 2) saved[0] to saved[1] else null
+    }
+
     // ---- Son gidilenler -----------------------------------------------------
 
     private fun addRecent(place: Place) {

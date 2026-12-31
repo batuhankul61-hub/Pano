@@ -73,18 +73,49 @@ object RouteEngine {
     private const val VALHALLA = "https://valhalla1.openstreetmap.de/route"
     private const val TRACE_ATTRIBUTES = "https://valhalla1.openstreetmap.de/trace_attributes"
 
-    /** Yer arar; [nearLat]/[nearLon] verilirse yakındaki sonuçlar öne çıkar. Hata olursa boş liste. */
+    /** Yakın çevre: konumun her yönünde bu kadar. */
+    private const val NEAR_KM = 60.0
+
+    /**
+     * Yer arar: yakın çevre ve ülke geneli aynı anda sorulur, sıra [PlaceRank]'ten gelir. Bütün dünyaya
+     * yalnızca ikisinde de adı tutan yer yoksa bakılır. Hata olursa boş liste.
+     */
     suspend fun search(query: String, nearLat: Double?, nearLon: Double?): List<Place> = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.length < 2) return@withContext emptyList()
-        runCatching {
-            val near = if (nearLat != null && nearLon != null) "&lat=$nearLat&lon=$nearLon" else ""
-            val json = JSONObject(get("$PHOTON?q=${URLEncoder.encode(q, "UTF-8")}&limit=8$near"))
-            val features = json.getJSONArray("features")
-            (0 until features.length()).mapNotNull { i -> parsePlace(features.getJSONObject(i)) }
-                .distinctBy { "${it.name}|${it.detail}" }
-        }.onFailure { Log.w(TAG, "arama: $it") }.getOrDefault(emptyList())
+        val bias = if (nearLat != null && nearLon != null) "&lat=$nearLat&lon=$nearLon" else ""
+        // Türkiye dışındaysa ülke süzgeci yanlış olur; konum bilinmiyorsa Türkiye varsayılır.
+        val inTurkey = nearLat == null || nearLon == null || (nearLat in 35.8..42.2 && nearLon in 25.6..44.9)
+        val turkey = if (inTurkey) "&countrycode=TR" else ""
+        val near = async { if (nearLat != null && nearLon != null) fetchPlaces(q, bias + nearBox(nearLat, nearLon) + turkey) else emptyList() }
+        // Yüksek ölçek şehirleri öne çıkarır; yoksa İstanbul'da "ankara" yalnızca sokak adı buluyordu.
+        val country = async { if (inTurkey) fetchPlaces(q, "$bias$turkey&location_bias_scale=0.8") else emptyList() }
+        val nearHits = near.await()
+        val countryHits = country.await()
+        val found = nearHits.orEmpty() + countryHits.orEmpty()
+        // Sunucu hata verdiyse üçüncü istek atılmaz: Photon çok istekte bağlantıyı reddediyor.
+        val failed = nearHits == null || countryHits == null
+        val world = if (!failed && found.none { PlaceRank.matches(q, it) }) fetchPlaces(q, bias) else null
+        PlaceRank.merge(q, nearHits.orEmpty(), countryHits.orEmpty(), world.orEmpty())
     }
+
+    private fun nearBox(lat: Double, lon: Double): String {
+        val dLat = NEAR_KM / 111.0
+        val dLon = dLat / Math.cos(Math.toRadians(lat)).coerceAtLeast(0.1)
+        return "&bbox=${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}"
+    }
+
+    /** Ağ ya da sunucu hatasında null. */
+    private fun fetchPlaces(q: String, params: String): List<PlaceHit>? = runCatching {
+        val features = JSONObject(get("$PHOTON?q=${URLEncoder.encode(q, "UTF-8")}&limit=8$params")).getJSONArray("features")
+        (0 until features.length()).mapNotNull { i ->
+            val f = features.getJSONObject(i)
+            val p = f.getJSONObject("properties")
+            val city = p.optString("osm_key") == "place" && p.optString("osm_value") in setOf("city", "town", "province")
+            val region = listOfNotNull(p.optStringOrNull("county"), p.optStringOrNull("state")).joinToString(" ")
+            parsePlace(f)?.let { PlaceHit(it, city, region) }
+        }
+    }.onFailure { Log.w(TAG, "arama: $it") }.getOrNull()
 
     /**
      * Haritada seçilen noktanın adı (Photon ters arama). Ad bulunamazsa ya da ağ yoksa null;
