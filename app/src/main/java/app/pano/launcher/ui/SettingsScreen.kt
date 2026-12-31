@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -337,6 +338,7 @@ private fun MessagesSection() {
         ContactHintSetting()
     }
     Group("Konuşma günlüğü") { AssistantLogSettings() }
+    Group("Müzik klipleri") { ClipKeySettings() }
 }
 
 @Composable
@@ -424,6 +426,58 @@ private fun AssistantKeySettings() {
     Detail(
         "Ses yalnızca düğmeye basınca açılır ve Google'a (Gemini Live) gider. Konuşma günlüğü açık değilse kayıt tutulmaz. " +
             "Kullanım Google hesabına ücretlendirilir. Anahtar bu cihazda şifreli saklanır.",
+    )
+}
+
+/** Şafak'ın müzik ekranındaki YouTube klipleri için arama anahtarı ([app.pano.launcher.media.ClipFinder]). */
+@Composable
+private fun ClipKeySettings() {
+    val colors = LocalPano.current
+    val context = LocalContext.current
+    val key = app.pano.launcher.media.ClipFinder.key
+    LaunchedEffect(Unit) { key.load(context) }
+    val has by key.hasValue
+    val hint by key.hint
+    var draft by remember { mutableStateOf("") }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp)) {
+        Text("YouTube anahtarı", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        Text(
+            if (has) "Kayıtlı ($hint). Şafak temasının müzik ekranında, araç P'deyken Klibi oynat'a dokun."
+            else "Anahtar yok. console.cloud.google.com'da YouTube Data API v3'ü aç, bir API anahtarı oluştur.",
+            color = colors.secondary, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicTextField(
+                value = draft, onValueChange = { v -> draft = v.filterNot { it.isWhitespace() } }, singleLine = true,
+                // Araçta elle yazılıyor (39 karakter): yazılırken görünür, kaydedilince yalnızca son 4 karakteri.
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
+                textStyle = TextStyle(color = colors.text, fontSize = 18.sp * LocalTextScale.current),
+                cursorBrush = SolidColor(colors.text),
+                modifier = Modifier.weight(1f).height(60.dp).clip(corner(Corner.Control, 16.dp)).background(colors.raised).semantics { contentDescription = "YouTube anahtarı" },
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                        if (draft.isEmpty()) Text(if (has) "Değiştir" else "Anahtarı yaz ya da yapıştır", color = colors.tertiary, fontSize = 18.sp, maxLines = 1)
+                        field()
+                    }
+                },
+            )
+            if (draft.isEmpty()) SmallButton("Yapıştır", enabled = true, color = colors.text) {
+                val v = clipboardText(context)?.filterNot { it.isWhitespace() }.orEmpty()
+                if (v.isEmpty()) android.widget.Toast.makeText(context, "Panoda metin yok.", android.widget.Toast.LENGTH_LONG).show()
+                else key.set(context, v)
+            } else SmallButton("Kaydet", enabled = true, color = colors.text) {
+                key.set(context, draft)
+                focus.clearFocus()
+                draft = ""
+            }
+            if (has) SmallButton("Sil", enabled = true, color = Accent.Red) { key.clear(context) }
+        }
+    }
+    Detail(
+        "Klip ararken Google'a yalnızca parça ve sanatçı adı gider; klibi YouTube oynatır, reklam çıkabilir ve mobil internet harcar. " +
+            "Günde en çok 100 arama yapılabilir. Kullanınca YouTube Hizmet Şartları (youtube.com/t/terms) ve Google Gizlilik Politikası (policies.google.com/privacy) geçerlidir. " +
+            "Anahtar bu cihazda şifreli saklanır.",
     )
 }
 

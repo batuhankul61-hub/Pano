@@ -407,6 +407,24 @@ object MediaHub {
         pausedForAssistant = null
     }
 
+    /** YouTube klibi oynarken müzik uygulaması susar; klip kapanınca yalnızca klibin durdurduğu oturum sürer. */
+    private var pausedForClip: MediaSession.Token? = null
+
+    fun pauseForClip() {
+        val c = controller ?: return
+        if (!c.isPlaying()) return
+        pausedForClip = c.sessionToken
+        runCatching { c.transportControls.pause() }
+    }
+
+    fun resumeAfterClip() {
+        val token = pausedForClip ?: return
+        pausedForClip = null
+        val c = watched[token]?.first ?: return
+        // Kullanıcı bu arada başka bir kaynağa geçtiyse o çalmayı sürdürür.
+        if (watched.values.none { it.first.isPlaying() }) runCatching { c.transportControls.play() }
+    }
+
     /** Uygulama sarmayı destekliyorsa true; ilerleme çubuğu ancak o zaman sürüklenebilir. */
     fun canSeek(): Boolean =
         (controller?.playbackState?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L
