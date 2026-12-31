@@ -123,7 +123,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 SettingsSection.System -> SystemSection()
                                 SettingsSection.Car -> CarSection()
                                 SettingsSection.Messages -> MessagesSection()
-                                SettingsSection.Update -> Group("Pano güncellemesi") { UpdateSettings() }
+                                SettingsSection.Update -> {
+                                    Group("Pano güncellemesi") { UpdateSettings() }
+                                    val context = LocalContext.current
+                                    if (remember { app.pano.launcher.cluster.ClusterInstaller.relevant(context) }) {
+                                        Group("Gösterge tasarımı") { ClusterPackageSettings() }
+                                    }
+                                }
                             }
                         }
                     }
@@ -541,7 +547,7 @@ private fun clipboardText(context: android.content.Context): String? = runCatchi
 }.getOrNull()
 
 @Composable
-private fun SmallButton(label: String, enabled: Boolean, color: Color, onClick: () -> Unit) {
+internal fun SmallButton(label: String, enabled: Boolean, color: Color, onClick: () -> Unit) {
     val colors = LocalPano.current
     Box(
         Modifier.height(60.dp).clip(corner(Corner.Control, 16.dp)).background(colors.raised)
@@ -553,7 +559,7 @@ private fun SmallButton(label: String, enabled: Boolean, color: Color, onClick: 
 }
 
 @Composable
-private fun Divider() {
+internal fun Divider() {
     Box(Modifier.padding(start = 24.dp).fillMaxWidth().height(1.dp).background(LocalPano.current.hairline))
 }
 
@@ -750,7 +756,7 @@ private fun Detail(text: String) = Expandable("Ayrıntı") {
 
 /** Dokununca açılan alt bölüm. */
 @Composable
-private fun Expandable(title: String, content: @Composable () -> Unit) {
+internal fun Expandable(title: String, content: @Composable () -> Unit) {
     val colors = LocalPano.current
     var open by rememberSaveable(title) { mutableStateOf(false) }
     Row(

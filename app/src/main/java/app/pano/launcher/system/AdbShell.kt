@@ -20,7 +20,7 @@ import java.security.spec.RSAKeyGenParameterSpec
 import java.util.Base64
 
 /**
- * Cihazın kendi ADB kabuğuna (127.0.0.1:5555) küçük istemci. Yalnızca `cluster/ClusterMap.kt` kullanır.
+ * Cihazın kendi ADB kabuğuna (127.0.0.1:5555) küçük istemci. `cluster/ClusterMap.kt` ve `cluster/ClusterInstaller.kt` kullanır.
  *
  * Kablosuz ADB'yi AÇMAZ: kapalıysa bağlantı reddedilir. İlk bağlantıda Android ekranda izin sorar; Pano onu geçemez.
  * Tek bağlantı açık tutulur (kullanıcı "her zaman izin ver" demediyse her yeni bağlantı yeniden sorar).
@@ -49,6 +49,17 @@ internal class AdbShell private constructor(private val socket: Socket) : Closea
                 CLSE -> { send(CLSE, id, m.arg0); return out.toString("UTF-8").trim() }
             }
         }
+    }
+
+    /**
+     * Orta ekranı ve göstergeyi birlikte yeniden başlatır (`adb reboot fission-all`; `shell reboot` aynı şey değil, göstergeyi
+     * yeniden başlatmıyor). Araç giderken bağlantı kopar: kopma başarıdır.
+     */
+    @Synchronized
+    fun rebootAll() {
+        socket.soTimeout = 15_000
+        send(OPEN, nextId++, 0, "reboot:fission-all\u0000".toByteArray())
+        runCatching { while (true) read() }
     }
 
     override fun close() { runCatching { socket.close() } }
