@@ -27,6 +27,13 @@ class PanoKeyboardService : InputMethodService() {
     internal var shift by mutableStateOf(Shift.Off)
     internal var enter by mutableStateOf(EnterKind.NewLine)
     internal var leftKey by mutableStateOf(',')
+    /** Klavyenin üstündeki şeritte duran kelimeler. */
+    internal var suggestions by mutableStateOf<List<String>>(emptyList())
+    /** Son kaydırmayla yazılan kelime; imleç hâlâ sonundaysa öneriler onun yerine geçer. */
+    internal var glided by mutableStateOf<String?>(null)
+    internal var usesWords by mutableStateOf(false)
+    /** Son boşluğu öneri ekledi: ardından gelen noktalama onun yerine geçer. */
+    private var autoSpace = false
     private var barInset by mutableStateOf(0)
     private var barHidden by mutableStateOf(false)
     /** Görünen sistem çubuğunun boyu (px); tuşlar onun üstünde biter. */
@@ -37,6 +44,7 @@ class PanoKeyboardService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         Settings.load(this)
+        Dictionary.load(this)
         owner.start()
     }
 
@@ -83,7 +91,12 @@ class PanoKeyboardService : InputMethodService() {
         val limits = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         window.window?.setFlags(if (barHidden) limits else 0, limits)
         shift = Shift.Off
+        usesWords = TextRules.usesWords(info.inputType)
+        glided = null
+        autoSpace = false
+        if (usesWords) Dictionary.load(this)
         autoShift()
+        refresh()
     }
 
     /**
@@ -94,7 +107,57 @@ class PanoKeyboardService : InputMethodService() {
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (newSelStart != newSelEnd) glided = null
         autoShift()
+        refresh()
+    }
+
+    private fun before(count: Int): CharSequence = currentInputConnection?.getTextBeforeCursor(count, 0) ?: ""
+
+    private fun atGlided(): Boolean = glided?.let { it.contentEquals(before(it.length)) } == true
+
+    /** İmlecin solundaki kelimeye göre önerileri yeniler. */
+    private fun refresh() {
+        if (!usesWords || atGlided()) return
+        glided = null
+        val book = Dictionary.loaded?.book
+        val ic = currentInputConnection
+        suggestions = if (book == null || ic == null) emptyList() else {
+            val typed = TextRules.currentWord(before(32), ic.getTextAfterCursor(1, 0) ?: "")
+            book.suggest(typed).map { TextRules.styledLike(it, typed) }
+        }
+    }
+
+    /** Kaydırılan yolun en olası kelimesini yazar, diğerlerini şeride koyar. */
+    internal fun glide(xs: FloatArray, ys: FloatArray, aspect: Float) {
+        val ic = currentInputConnection ?: return
+        val words = Dictionary.loaded?.glide?.decode(xs, ys, aspect).orEmpty().map { TextRules.styled(it, shift) }
+        if (words.isEmpty()) return
+        val space = if (TextRules.needsSpace(before(1))) " " else ""
+        glided = words.first()
+        suggestions = words
+        autoSpace = false
+        ic.commitText(space + words.first(), 1)
+        if (shift == Shift.Once) shift = Shift.Off
+    }
+
+    /** Şeritteki kelimeyi yazar: kaydırılanın ya da yazılmakta olanın yerine geçer. */
+    internal fun pick(word: String) {
+        val ic = currentInputConnection ?: return
+        val replace = if (atGlided()) glided else null
+        ic.beginBatchEdit()
+        if (replace != null) {
+            glided = word
+            ic.deleteSurroundingText(replace.length, 0)
+            ic.commitText(word, 1)
+        } else {
+            val typed = TextRules.currentWord(before(32), ic.getTextAfterCursor(1, 0) ?: "")
+            if (typed.isNotEmpty()) ic.deleteSurroundingText(typed.length, 0)
+            ic.commitText("$word ", 1)
+            autoSpace = true
+            suggestions = emptyList()
+        }
+        ic.endBatchEdit()
     }
 
     /** Alan istiyorsa (cümle başı, kişi adı) büyük harfle başlar. */
@@ -106,11 +169,35 @@ class PanoKeyboardService : InputMethodService() {
     }
 
     internal fun type(text: String) {
-        currentInputConnection?.commitText(text, 1)
+        val ic = currentInputConnection ?: return
+        val spaced = autoSpace && before(1).contentEquals(" ")
+        val afterGlide = atGlided()
+        autoSpace = false
+        glided = null
+        when {
+            // Öneri boşluğu zaten koydu.
+            spaced && text == " " -> Unit
+            spaced && TextRules.hugsWord(text) -> {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(text, 1)
+                ic.endBatchEdit()
+            }
+            // Kaydırılan kelimeden sonra dokunulan harf yeni kelimedir.
+            afterGlide && text.all { it.isLetterOrDigit() } -> ic.commitText(" $text", 1)
+            else -> ic.commitText(text, 1)
+        }
         if (shift == Shift.Once) shift = Shift.Off
     }
 
-    internal fun delete() = sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    /** Yanlış kaydırılan kelime tek dokunuşta silinir. */
+    internal fun delete() {
+        val word = if (atGlided()) glided else null
+        glided = null
+        autoSpace = false
+        if (word != null) currentInputConnection?.deleteSurroundingText(word.length, 0)
+        else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
 
     internal fun pressShift() {
         val now = SystemClock.uptimeMillis()

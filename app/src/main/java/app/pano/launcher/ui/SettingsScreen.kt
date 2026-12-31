@@ -246,7 +246,7 @@ private fun SystemSection() {
         var keyboard by remember { mutableStateOf(app.pano.launcher.keyboard.PanoKeyboard.isOn(context)) }
         SwitchRowSetting(
             "Pano klavyesi",
-            "Türkçe, temaya uyan klavye; bütün uygulamalarda açılır",
+            "Türkçe klavye; dokunarak ya da harflerin üstünden kaydırarak yazılır",
             keyboard,
         ) { on -> keyboard = app.pano.launcher.keyboard.PanoKeyboard.set(context, on) }
         Divider()

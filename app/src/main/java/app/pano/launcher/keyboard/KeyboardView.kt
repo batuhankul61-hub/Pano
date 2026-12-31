@@ -3,6 +3,7 @@ package app.pano.launcher.keyboard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -11,11 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -45,6 +48,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +58,7 @@ import app.pano.launcher.ui.ControlSkin
 import app.pano.launcher.ui.PanoIcons
 import app.pano.launcher.ui.controlSkin
 import app.pano.launcher.ui.theme.LocalPano
+import app.pano.launcher.ui.theme.activeColor
 
 private enum class KeyKind { Normal, Side, Action }
 
@@ -79,6 +84,7 @@ internal fun KeyboardView(k: PanoKeyboardService) {
     val scale = metrics.widthPixels / if (portrait) 960f else 1280f
     val skin = controlSkin()
     val keys = keySkin(skin)
+    val trail = remember { GlideTrail() }
     val rowHeight = if (portrait) 88.dp else 68.dp
     CompositionLocalProvider(LocalDensity provides Density(scale, 1f)) {
         val inset = with(LocalDensity.current) { k.bottomInset.toDp() }
@@ -88,23 +94,26 @@ internal fun KeyboardView(k: PanoKeyboardService) {
         ) {
             val rows = KeyboardModel.rows(k.page)
             val row = Modifier.fillMaxWidth().height(rowHeight)
-            Row(row) { rows[0].forEachIndexed { i, c -> Letter(k, keys, c, KeyboardModel.digit(k.page, 0, i)) } }
-            Row(row) {
-                Spacer(Modifier.weight(0.5f))
-                rows[1].forEach { Letter(k, keys, it) }
-                Spacer(Modifier.weight(0.5f))
-            }
-            Row(row) {
-                when (k.page) {
-                    KeyPage.Letters -> Key(
-                        keys, 1.5f, "Büyük harf", if (k.shift == Shift.Off) KeyKind.Side else KeyKind.Action,
-                        icon = if (k.shift == Shift.Lock) PanoIcons.ShiftLock else PanoIcons.Shift,
-                    ) { k.pressShift() }
-                    KeyPage.Symbols -> Key(keys, 1.5f, "Diğer simgeler", KeyKind.Side, text = "[ ] {") { k.page = KeyPage.More }
-                    KeyPage.More -> Key(keys, 1.5f, "Rakamlar", KeyKind.Side, text = "123") { k.page = KeyPage.Symbols }
+            if (k.usesWords) SuggestionStrip(k)
+            Column(Modifier.glideTyping(k.usesWords && k.page == KeyPage.Letters, trail, activeColor(), k::glide)) {
+                Row(row) { rows[0].forEachIndexed { i, c -> Letter(k, keys, c, KeyboardModel.digit(k.page, 0, i)) } }
+                Row(row) {
+                    Spacer(Modifier.weight(0.5f))
+                    rows[1].forEach { Letter(k, keys, it) }
+                    Spacer(Modifier.weight(0.5f))
                 }
-                rows[2].forEach { Letter(k, keys, it) }
-                Key(keys, 1.5f, "Sil", KeyKind.Side, icon = PanoIcons.Backspace, repeat = true) { k.delete() }
+                Row(row) {
+                    when (k.page) {
+                        KeyPage.Letters -> Key(
+                            keys, 1.5f, "Büyük harf", if (k.shift == Shift.Off) KeyKind.Side else KeyKind.Action,
+                            icon = if (k.shift == Shift.Lock) PanoIcons.ShiftLock else PanoIcons.Shift,
+                        ) { k.pressShift() }
+                        KeyPage.Symbols -> Key(keys, 1.5f, "Diğer simgeler", KeyKind.Side, text = "[ ] {") { k.page = KeyPage.More }
+                        KeyPage.More -> Key(keys, 1.5f, "Rakamlar", KeyKind.Side, text = "123") { k.page = KeyPage.Symbols }
+                    }
+                    rows[2].forEach { Letter(k, keys, it) }
+                    Key(keys, 1.5f, "Sil", KeyKind.Side, icon = PanoIcons.Backspace, repeat = true) { k.delete() }
+                }
             }
             Row(row) {
                 if (k.page == KeyPage.Letters) Key(keys, 1.5f, "Rakam ve simgeler", KeyKind.Side, text = "123") { k.page = KeyPage.Symbols }
@@ -120,6 +129,27 @@ internal fun KeyboardView(k: PanoKeyboardService) {
                     EnterKind.NewLine -> "Yeni satır" to PanoIcons.Return
                 }
                 Key(keys, 1.5f, label, KeyKind.Action, icon = icon) { k.pressEnter() }
+            }
+        }
+    }
+}
+
+/** Öneriler; kaydırılıp yazılmış kelime vurguludur. Boşken de yer tutar: tuşlar yazarken oynamasın. */
+@Composable
+private fun SuggestionStrip(k: PanoKeyboardService) {
+    val colors = LocalPano.current
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        k.suggestions.forEachIndexed { i, word ->
+            if (i > 0) Box(Modifier.width(1.dp).height(28.dp).background(colors.secondary.copy(alpha = 0.35f)))
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).clickable { k.pick(word) }.padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val written = word == k.glided
+                Text(
+                    word, color = if (written) activeColor() else colors.text, fontSize = 25.sp,
+                    fontWeight = if (written) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

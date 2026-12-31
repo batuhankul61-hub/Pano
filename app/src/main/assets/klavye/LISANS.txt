@@ -1,0 +1,5 @@
+kelimeler.txt, FrequencyWords projesindeki Türkçe listeden (content/2018/tr/tr_full.txt) süzülerek üretildi.
+Kaynak: https://github.com/hermitdave/FrequencyWords (Hermit Dave; OpenSubtitles 2018, http://opus.nlpl.eu)
+Lisans: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
+Değişiklikler: hatalı yazımlar, argo ve seyrek kelimeler atıldı; yer, sanatçı ve uygulama adları eklendi;
+sayılar puana çevrildi (scripts/klavye-kelimeleri.py). Bu dosya da aynı lisansla paylaşılır.
