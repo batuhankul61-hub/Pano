@@ -242,8 +242,6 @@ object VehicleHub {
             val p = app.getSharedPreferences("pano_debug", Context.MODE_PRIVATE)
             if (p.getBoolean("preview_drive", false)) previewDrivePower = p.getInt("preview_power", PREVIEW_DRIVE_POWER)
             previewDriveBattery = p.getInt("preview_battery", -1).takeIf { it in 0..100 }
-            // Açıldıktan N saniye sonra araç hareket eder: parkta açık kalan şeylerin (YouTube klibi) kapanmasını denemek için.
-            p.getInt("preview_drive_after", 0).takeIf { it > 0 }?.let { n -> scope.launch { delay(n * 1000L); previewDrivePower = PREVIEW_DRIVE_POWER } }
         }
         scope.launch { isDriving.collect { Log.i(TAG, if (it) "SÜRÜŞ" else "PARK") } }
         job = scope.launch {

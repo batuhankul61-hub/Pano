@@ -99,7 +99,7 @@ object MediaHub {
     /**
      * Emülatörde müzik ekranını denemek için örnek parça (yalnızca debug): `pano_debug.xml` içinde
      * `preview_music` = "sarki", "uzun" (uzun ad, çok kaynak) ya da "radyo"; `preview_title` ve
-     * `preview_artist` ile gerçek bir parça adı verilir (klip araması için).
+     * `preview_artist` ile parça ve sanatçı adı verilir.
      */
     fun preview(context: Context) {
         if (!app.pano.launcher.BuildConfig.DEBUG) return
@@ -171,6 +171,8 @@ object MediaHub {
 
     fun start(context: Context) {
         appContext = context.applicationContext
+        // Kaldırılan YouTube klibi özelliğinin (0.2.188) kayıtlı anahtarı ve arama sonuçları cihazda kalmasın.
+        for (old in listOf("pano_clip", "pano_clip_cache")) context.deleteSharedPreferences(old)
         if (listening || !hasAccess(context)) return
         val manager = context.getSystemService(MediaSessionManager::class.java) ?: return
         val component = ComponentName(context, MediaListenerService::class.java)
@@ -409,24 +411,6 @@ object MediaHub {
     /** Kullanıcı asistanla müziği kendisi yönettiyse ("durdur", "sonraki") oturum sonunda geri açılmaz. */
     fun forgetAssistantPause() {
         pausedForAssistant = null
-    }
-
-    /** YouTube klibi oynarken müzik uygulaması susar; klip kapanınca yalnızca klibin durdurduğu oturum sürer. */
-    private var pausedForClip: MediaSession.Token? = null
-
-    fun pauseForClip() {
-        val c = controller ?: return
-        if (!c.isPlaying()) return
-        pausedForClip = c.sessionToken
-        runCatching { c.transportControls.pause() }
-    }
-
-    fun resumeAfterClip() {
-        val token = pausedForClip ?: return
-        pausedForClip = null
-        val c = watched[token]?.first ?: return
-        // Kullanıcı bu arada başka bir kaynağa geçtiyse o çalmayı sürdürür.
-        if (watched.values.none { it.first.isPlaying() }) runCatching { c.transportControls.play() }
     }
 
     /** Uygulama sarmayı destekliyorsa true; ilerleme çubuğu ancak o zaman sürüklenebilir. */
