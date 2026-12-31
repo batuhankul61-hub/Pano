@@ -300,6 +300,8 @@ private fun CarSection() {
     Group("Sürücü göstergesi") {
         ClusterMapSetting()
         Divider()
+        ClusterRouteSetting()
+        Divider()
         ClusterZoomSetting()
         Divider()
         ClusterGuidanceSetting()
@@ -579,7 +581,7 @@ private fun ClusterMapSetting() {
         "Göstergenin ortası (deneysel)",
         when (status.phase) {
             ClusterMap.Phase.Off -> status.message ?: "Bilgi: göstergenin kendi ekranı. Harita: Pano'nun haritası"
-            ClusterMap.Phase.Waiting -> "Araç yeniden açıldı; hız okunuyor ve uyarı yoksa harita kendiliğinden gelecek"
+            ClusterMap.Phase.Waiting -> "Harita bekliyor: hız okunuyor ve uyarı yoksa kendiliğinden gelecek"
             ClusterMap.Phase.Connecting -> "Bağlanılıyor… Ekranda ADB izni sorulursa onayla"
             ClusterMap.Phase.Opening -> "Açılıyor…"
             ClusterMap.Phase.Shown ->
@@ -592,6 +594,16 @@ private fun ClusterMapSetting() {
             "Aracın kablosuz ADB'si açık olmalı; Pano onu kendisi açmaz. İlk açılışta Android izin sorar. " +
             "Harita göstergedeyken ADB'yi kapatma: geri dönüş ona bağlı. ADB açıkken aynı ağdaki cihazlar da bağlanmayı deneyebilir; tanımadığın izin isteğini onaylama.",
     ) { i -> if (i == 1) ClusterMap.start(context) else ClusterMap.stop("Kapatıldı") }
+}
+
+/** Rota başlayınca haritanın kendiliğinden gelmesi ([app.pano.launcher.cluster.ClusterRoute]). Vites koşulu bilerek yok. */
+@Composable
+private fun ClusterRouteSetting() {
+    SwitchRowSetting(
+        "Rota başlayınca harita gelsin (deneysel)", "Rota bitince göstergenin kendi ekranı geri gelir", LocalStyle.current.clusterMapOnRoute,
+        detail = "Yalnızca Pano'da başlattığın rotada çalışır. Harita, hız okunup uyarı olmadığı görüldükten sonra birkaç saniye içinde gelir. " +
+            "Rota sürerken haritayı kapatırsan aynı rotada yeniden açılmaz. Elle açtığın harita rota bitince de kalır. Aracın kablosuz ADB'si açık olmalı.",
+    ) { on -> Settings.update { it.copy(clusterMapOnRoute = on) } }
 }
 
 /** Yalnızca göstergedeki haritanın yakınlığı; ana ekrandaki haritanın kendi +/− düğmeleri var. Harita göstergedeyken hemen uygulanır. */

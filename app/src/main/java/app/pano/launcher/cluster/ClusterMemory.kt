@@ -23,6 +23,10 @@ internal class ClusterMemory(private val prefs: SharedPreferences) {
     val open: Boolean get() = prefs.getBoolean(OPEN, false)
     /** Harita göstergedeyken aracın kapandığı görüldü. */
     val carOff: Boolean get() = prefs.getBoolean(CAR_OFF, false)
+    /** Haritayı kullanıcı değil, başlayan rota açtı ([ClusterRoute]). */
+    var forRoute: Boolean
+        get() = prefs.getBoolean(FOR_ROUTE, false)
+        set(value) { prefs.edit().putBoolean(FOR_ROUTE, value).commit() }
     val lastClosing: Closing?
         get() = prefs.getString(REASON, null)?.let { Closing(it, prefs.getLong(AT, 0L)) }
 
@@ -47,6 +51,7 @@ internal class ClusterMemory(private val prefs: SharedPreferences) {
         const val UNEXPECTED_REASON = "Pano araç açıkken yeniden başladı"
         private const val OPEN = "open"
         private const val CAR_OFF = "car_off"
+        private const val FOR_ROUTE = "for_route"
         private const val REASON = "last_reason"
         private const val AT = "last_at"
 

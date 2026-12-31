@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         // Araç kapanırken göstergede harita vardıysa araç açılınca geri gelir.
         app.pano.launcher.cluster.ClusterMap.resume(this)
+        app.pano.launcher.cluster.ClusterRoute.start(this)
         setContent {
             val style = Settings.state.value
             // Ayar açıksa aracın alt sistem çubuğu gizlenir; alttan kaydırınca kısa süre görünür.
