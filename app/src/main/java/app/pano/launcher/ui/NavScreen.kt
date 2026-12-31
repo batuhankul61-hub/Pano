@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -345,6 +346,11 @@ internal fun NavScreen(modifier: Modifier, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<app.pano.launcher.navigation.Place>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    // Arama sunucusu yanıt vermiyor; klavyedeki Ara yedek sunucuya sorar.
+    var searchDown by remember { mutableStateOf(false) }
+    var askedServer by remember { mutableStateOf(false) }
+    var submits by remember { mutableIntStateOf(0) }
+    var handledSubmits by remember { mutableIntStateOf(0) }
     // Önizleme ya da yönlendirme varken arama kutusuna yazılırsa yeniden arama moduna geçilir.
     var forceSearch by remember { mutableStateOf(false) }
     val here = remember { PanoNav.bestLastKnown(context) ?: PanoNav.lastLocation }
@@ -357,12 +363,17 @@ internal fun NavScreen(modifier: Modifier, onClose: () -> Unit) {
     var chargers by remember { mutableStateOf<List<app.pano.launcher.navigation.Place>?>(null) }
     var chargeError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(query) {
-        if (query.trim().length < 2) { results = emptyList(); searching = false; return@LaunchedEffect }
+    LaunchedEffect(query, submits) {
+        val submitted = submits != handledSubmits
+        handledSubmits = submits
+        if (query.trim().length < 2) { results = emptyList(); searching = false; searchDown = false; return@LaunchedEffect }
         searching = true
-        kotlinx.coroutines.delay(500) // yazarken her harfte istek atılmasın
+        if (!submitted) kotlinx.coroutines.delay(500) // yazarken her harfte istek atılmasın
         val origin = PanoNav.searchOrigin(context)
-        results = RouteEngine.search(query, origin?.first, origin?.second)
+        val found = RouteEngine.search(query, origin?.first, origin?.second, submitted)
+        results = found.places
+        searchDown = found.down
+        askedServer = submitted
         searching = false
     }
 
@@ -401,6 +412,7 @@ internal fun NavScreen(modifier: Modifier, onClose: () -> Unit) {
                 query,
                 onChange = { query = it; forceSearch = true; menuFor = null; if (pickFor == null) charging = false },
                 autoFocus = (s == null && !charging) || pickFor != null,
+                onSearch = { submits++ },
             )
             val typing = query.trim().length >= 2
             val pick = pickFor
@@ -441,6 +453,8 @@ internal fun NavScreen(modifier: Modifier, onClose: () -> Unit) {
             Text(
                 when {
                     typing && searching -> "Aranıyor…"
+                    typing && searchDown && askedServer -> "Arama sunucuları yanıt vermiyor; biraz sonra tekrar dene"
+                    typing && searchDown -> "Yerin tam adını yazıp klavyede Ara'ya bas"
                     typing && results.isEmpty() -> "Sonuç bulunamadı"
                     typing -> "Sonuçlar"
                     showChargers && chargers == null -> "Aranıyor…"
@@ -512,7 +526,7 @@ private fun ModeBar(text: String, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, autoFocus: Boolean) {
+private fun SearchField(query: String, onChange: (String) -> Unit, autoFocus: Boolean, onSearch: () -> Unit) {
     val c = glass()
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(autoFocus) { if (autoFocus) runCatching { focus.requestFocus() } }
@@ -530,6 +544,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, autoFocus: Bo
                 textStyle = androidx.compose.ui.text.TextStyle(color = c.text, fontSize = 21.sp * LocalTextScale.current, fontWeight = FontWeight.Medium),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(linkColor()),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         }

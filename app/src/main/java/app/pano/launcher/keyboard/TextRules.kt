@@ -31,6 +31,13 @@ internal object TextRules {
     /** Kaydırılan kelimeden önce boşluk gerekir mi. */
     fun needsSpace(before: CharSequence): Boolean = before.lastOrNull()?.let { it.isLetterOrDigit() || it in ".,!?;:)%" } == true
 
+    /** İmleç [start]'tan [steps] harf gidince duracağı yer; metnin dışına çıkmaz, emojinin ortasında durmaz. */
+    fun cursorTarget(text: CharSequence, start: Int, steps: Int): Int {
+        val at = (start + steps).coerceIn(0, text.length)
+        val split = at in 1 until text.length && Character.isLowSurrogate(text[at]) && Character.isHighSurrogate(text[at - 1])
+        return if (split) at + (if (steps < 0) -1 else 1) else at
+    }
+
     /** Kelimeden sonra gelen noktalama, önerinin eklediği boşluğun yerine geçer. */
     fun hugsWord(text: String): Boolean = text.length == 1 && text[0] in ".,!?;:)"
 

@@ -6,6 +6,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +41,10 @@ class PanoKeyboardService : InputMethodService() {
     /** Görünen sistem çubuğunun boyu (px); tuşlar onun üstünde biter. */
     internal val bottomInset get() = if (barHidden) 0 else barInset
     private var shiftAt = 0L
+    /** Boşluğa basılı tutulup kaydırılırken imleç gezer (iOS'taki gibi); harfler o sırada soluktur. */
+    internal var steering by mutableStateOf(false)
+    private var steerFrom: ExtractedText? = null
+    private var steerAt = 0
     private val owner = OverlayOwner()
 
     override fun onCreate() {
@@ -91,6 +97,7 @@ class PanoKeyboardService : InputMethodService() {
         val limits = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         window.window?.setFlags(if (barHidden) limits else 0, limits)
         shift = Shift.Off
+        steering = false
         usesWords = TextRules.usesWords(info.inputType)
         glided = null
         autoSpace = false
@@ -108,6 +115,7 @@ class PanoKeyboardService : InputMethodService() {
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (newSelStart != newSelEnd) glided = null
+        if (steering) return
         autoShift()
         refresh()
     }
@@ -197,6 +205,46 @@ class PanoKeyboardService : InputMethodService() {
         autoSpace = false
         if (word != null) currentInputConnection?.deleteSurroundingText(word.length, 0)
         else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
+
+    /** Ok tuşları: imleç bir harf sola (-1) ya da sağa (1); seçim varsa o yandaki ucuna gider. */
+    internal fun moveCursor(step: Int) {
+        val ic = currentInputConnection ?: return
+        val text = ic.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.text != null } ?: return
+        glided = null
+        autoSpace = false
+        val at = when {
+            text.selectionStart == text.selectionEnd -> TextRules.cursorTarget(text.text, text.selectionEnd, step)
+            step < 0 -> minOf(text.selectionStart, text.selectionEnd)
+            else -> maxOf(text.selectionStart, text.selectionEnd)
+        }
+        ic.setSelection(text.startOffset + at, text.startOffset + at)
+    }
+
+    internal fun startSteering() {
+        val text = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.text != null } ?: return
+        steerFrom = text
+        steerAt = text.selectionEnd
+        glided = null
+        autoSpace = false
+        steering = true
+    }
+
+    /** [steps]: basılı tutulan yerden bu yana sağa (artı) ya da sola (eksi) gidilen harf. */
+    internal fun steer(steps: Int) {
+        val from = steerFrom ?: return
+        val at = TextRules.cursorTarget(from.text, from.selectionEnd, steps)
+        if (at == steerAt) return
+        steerAt = at
+        currentInputConnection?.setSelection(from.startOffset + at, from.startOffset + at)
+    }
+
+    internal fun stopSteering() {
+        if (!steering) return
+        steering = false
+        steerFrom = null
+        autoShift()
+        refresh()
     }
 
     internal fun pressShift() {

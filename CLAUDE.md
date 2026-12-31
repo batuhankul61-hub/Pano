@@ -81,6 +81,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   - Kaydırarak yazma ve öneriler: `GlideTouch` (parmak başladığı tuştan çıkınca dokunma kaydırmaya döner, tuşların olayı tüketilir) → `GlideDecoder` (ideal yolla karşılaştırma + kelime sıklığı; ağırlıklar benzetilmiş kaydırmayla ayarlandı) ve `WordBook` (önek, Türkçe harfsiz yazım, komşu tuş). Yazıya yerleşme kuralları `TextRules`. Parola ve e-posta alanında kapalı. Tuş ağırlıklarını (`KeyboardView`) değiştirirsen `KeyLayout`'u da değiştir. Liste `assets/klavye/kelimeler.txt` (CC BY-SA 4.0, atıf `LISANS.txt` + README), üreten `scripts/klavye-kelimeleri.py`; sıra bozulmamalı. Kullanıcının kelimeleri öğrenilmez. **Gerçek parmakla ve araçta denenmedi.**
 - `ui/KeyboardGap.kt`: BYD klavyesi gizli alt çubuğa 60 px yer bırakıp havada duruyor (yeri sistemin, değiştirilemez); klavye açıkken o şerit klavye rengiyle kapatılır.
 - `update/Restart.kt`: uygulama içinden başlatılan güncelleme bitince Pano kendini yeniden açar (`MY_PACKAGE_REPLACED`; SYSTEM_ALERT_WINDOW ister, **araçta denenmedi**, BYD yayını engelleyebilir); Ayarlar › Güncelleme'de "Pano'yu yeniden başlat" düğmesi.
+- Yer araması (`RouteEngine.search`): Photon (yakın 60 km + ülke; sıra `PlaceRank`); çok istekte bağlantıyı reddediyor, denemeyi az sorguyla yap. O kapalıyken yalnızca Ara tuşuyla / asistanla Nominatim'e sorulur; Nominatim'e yazarken istek atma (kullanım koşulu).
 - `navigation/PanoNav.kt` + `RouteEngine.kt`: Pano'nun kendi navigasyonu (Photon arama, FOSSGIS Valhalla Türkçe rota, ilerleme, yeniden rota, TTS).
 
 ## Kurallar

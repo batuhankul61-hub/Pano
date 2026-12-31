@@ -16,6 +16,14 @@ class TextRulesTest {
         assertEquals("ev", TextRules.currentWord("(ev", " "))
     }
 
+    @Test fun `imlec bosluktan gezer`() {
+        assertEquals(3, TextRules.cursorTarget("merhaba", 5, -2))
+        assertEquals(0, TextRules.cursorTarget("merhaba", 5, -20))
+        assertEquals(7, TextRules.cursorTarget("merhaba", 5, 20))
+        assertEquals(3, TextRules.cursorTarget("a😀b", 1, 1))
+        assertEquals(1, TextRules.cursorTarget("a😀b", 3, -1))
+    }
+
     @Test fun `bosluk`() {
         assertFalse(TextRules.needsSpace(""))
         assertFalse(TextRules.needsSpace("a "))

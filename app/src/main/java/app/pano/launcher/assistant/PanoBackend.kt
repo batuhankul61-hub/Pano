@@ -78,7 +78,9 @@ class PanoBackend(private val context: Context) : AssistantBackend {
     override suspend fun navigateTo(query: String, start: Boolean): JSONObject {
         PanoNav.init(context)
         val origin = PanoNav.searchOrigin(context)
-        val places = RouteEngine.search(query, origin?.first, origin?.second)
+        val found = RouteEngine.search(query, origin?.first, origin?.second)
+        if (found.down) return JSONObject().put("error", "Yer arama sunucuları şu an yanıt vermiyor.")
+        val places = found.places
         val place = places.firstOrNull() ?: return JSONObject().put("error", "\"$query\" için yer bulunamadı.")
         return routeTo(place, start)
             .apply { if (!has("error")) put("other_matches", JSONArray(places.drop(1).take(2).map { listOf(it.name, it.detail).filter(String::isNotBlank).joinToString(", ") })) }

@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import app.pano.launcher.BuildConfig
+import app.pano.launcher.cluster.ClusterInstaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -131,6 +132,10 @@ object Updater {
     fun startDownload(context: Context, release: Release) {
         if (job?.isActive == true) return
         val app = context.applicationContext
+        if (ClusterInstaller.busy) {
+            _status.value = Status.Failed("Gösterge güncelleniyor. Bitince tekrar dene.")
+            return
+        }
         if (HomeSwitch.needed(app)) {
             Log.i(TAG, "Pano ana ekran; güncellemeden önce aracınki seçilecek")
             _status.value = Status.NeedsHome(release)

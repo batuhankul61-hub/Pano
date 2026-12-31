@@ -31,6 +31,15 @@ class PlaceRankTest {
 
     @Test fun ayniYerBirKezGorunur() = assertEquals(1, PlaceRank.merge("ala", listOf(alazeytin), listOf(alazeytin)).size)
 
+    @Test fun yedekAramaYaniti() {
+        val hits = RouteEngine.parseNominatim(
+            """[{"lat":"40.99","lon":"29.08","addresstype":"residential","name":"ankara","address":{"road":"ankara","suburb":"Yenisahra Mahallesi","town":"Ataşehir","province":"İstanbul"}},
+            {"lat":"39.92","lon":"32.85","addresstype":"city","name":"Ankara","address":{"city":"Ankara","town":"Çankaya","province":"Ankara"}}]""",
+        )
+        assertEquals("Yenisahra Mahallesi, Ataşehir, İstanbul", hits[0].place.detail)
+        assertEquals(39.92, PlaceRank.merge("ankara", hits.take(1), hits.drop(1)).first().lat, 0.0)
+    }
+
     @Test fun turkceHarfVeAdres() {
         assertTrue(PlaceRank.matches("sisli HASTANE", hit("Hastanesi", "Şişli")))
         assertTrue(PlaceRank.matches("IĞDIR", hit("Iğdır")))

@@ -60,6 +60,9 @@ internal class ClusterInstall(
             ?: throw Stop("Göstergeyle konuşulamadı.")
     }
 
+    /** Gösterge bu paketi seçmiş mi; yalnızca okur. */
+    fun selected(m: Manifest): Boolean = tool("durum", m) == PackageProtocol.TARGET
+
     /** Yalnızca okur; araç bu pakete uygun değilse durur. */
     fun check(m: Manifest) {
         step("Araç denetleniyor")

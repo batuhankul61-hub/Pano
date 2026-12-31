@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Settings
 import android.util.Log
 import app.pano.launcher.BuildConfig
+import app.pano.launcher.update.Updater
 import app.pano.launcher.system.AdbShell
 import app.pano.launcher.update.SecretValue
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,8 @@ object ClusterInstaller {
     private const val PREFS = "pano_cluster_install"
     private const val MAX_SIZE = 40L * 1024 * 1024
 
+    private const val READY = "Yeni gösterge hazır. Görünmesi için gösterge yeniden başlatılmalı."
+
     val token = SecretValue(PREFS, "gh_token_enc", "pano_cluster_key")
 
     internal class Package(val manifest: ClusterInstall.Manifest, val url: String, val size: Long)
@@ -59,6 +62,8 @@ object ClusterInstaller {
     val status: StateFlow<Status> = _status.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    /** Araca yazan ya da yazmak üzere olan iş sürüyor; Pano o sırada güncellenip kapanmamalı. */
+    val busy get() = job?.isActive == true
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -126,6 +131,15 @@ object ClusterInstaller {
             }
             val m = ClusterInstall.Manifest.parse(text) ?: throw ClusterInstall.Stop("Paket bilgisi okunamadı.")
             val rcc = asset("pano.rcc")
+            // Kurulum sırasında Pano kapandıysa (31.12.2026: kendi güncellemesi) dosya yerindedir ama seçildiği bilinmez.
+            val cut = prefs(app).getString("installing", null) == m.sha
+            val sameBoot = prefs(app).getInt("installing_boot", -1) == boots(app)
+            if (cut && m.sha.take(8) == installed()) {
+                if (connect().use { install(app, it).selected(m) }) {
+                    prefs(app).edit().remove("installing").remove("installing_boot").commit()
+                    if (sameBoot) return@begin pending(app, READY)
+                } else return@begin Status.Available(Package(m, rcc.getString("url"), rcc.getLong("size")))
+            }
             when {
                 m.sha.take(8) == installed() -> Status.UpToDate(m.name)
                 BuildConfig.VERSION_CODE < m.minPano -> Status.Failed("Bu paket Pano 0.2.${m.minPano} ya da yenisini istiyor. Önce Pano'yu güncelle.")
@@ -158,10 +172,14 @@ object ClusterInstaller {
         val app = context.applicationContext
         begin {
             requireMapClosed()
+            if (Updater.status.value.let { it is Updater.Status.Downloading || it is Updater.Status.Installing }) {
+                throw ClusterInstall.Stop("Pano güncelleniyor. Bitince tekrar dene.")
+            }
             val tok = token.get(app) ?: throw ClusterInstall.Stop("Anahtar okunamadı.")
             val file = download(app, pkg, tok)
             try {
                 connect().use { adb ->
+                    prefs(app).edit().putString("installing", pkg.manifest.sha).putInt("installing_boot", boots(app)).commit()
                     install(app, adb).install(pkg.manifest, file.path)
                     // Paket temayı bu klasörden okur; ikisi birlikte gerekir (bkz. ClusterPackage.missingPermissions).
                     adb.run(
@@ -169,8 +187,12 @@ object ClusterInstaller {
                             "pm grant ${app.packageName} android.permission.WRITE_EXTERNAL_STORAGE; mkdir -p ${ClusterInstall.ROOT}/pano", 15_000,
                     )
                 }
-            } finally { file.delete() }
-            pending(app, "Yeni gösterge hazır. Görünmesi için gösterge yeniden başlatılmalı.")
+                pending(app, READY)
+            } finally {
+                // Süreç ölürse buraya gelinmez: kayıt kalır, [check] kurulumun nerede kaldığına bakar.
+                prefs(app).edit().remove("installing").remove("installing_boot").commit()
+                file.delete()
+            }
         }
     }
 

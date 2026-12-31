@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,6 +60,9 @@ import app.pano.launcher.ui.PanoIcons
 import app.pano.launcher.ui.controlSkin
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.activeColor
+
+/** Boşlukta kaydırırken imleci bir harf götüren parmak yolu. */
+private val STEER_STEP = 14.dp
 
 private enum class KeyKind { Normal, Side, Action }
 
@@ -95,7 +99,7 @@ internal fun KeyboardView(k: PanoKeyboardService) {
             val rows = KeyboardModel.rows(k.page)
             val row = Modifier.fillMaxWidth().height(rowHeight)
             if (k.usesWords) SuggestionStrip(k)
-            Column(Modifier.glideTyping(k.usesWords && k.page == KeyPage.Letters, trail, activeColor(), k::glide)) {
+            Column(Modifier.graphicsLayer { alpha = if (k.steering) 0.3f else 1f }.glideTyping(k.usesWords && k.page == KeyPage.Letters, trail, activeColor(), k::glide)) {
                 Row(row) { rows[0].forEachIndexed { i, c -> Letter(k, keys, c, KeyboardModel.digit(k.page, 0, i)) } }
                 Row(row) {
                     Spacer(Modifier.weight(0.5f))
@@ -120,7 +124,9 @@ internal fun KeyboardView(k: PanoKeyboardService) {
                 else Key(keys, 1.5f, "Harfler", KeyKind.Side, text = "ABC") { k.page = KeyPage.Letters }
                 Key(keys, 1f, "Klavyeyi kapat", KeyKind.Side, icon = PanoIcons.ChevronDown) { k.close() }
                 Key(keys, 1f, k.leftKey.toString(), text = k.leftKey.toString()) { k.type(k.leftKey.toString()) }
-                Key(keys, 6f, "Boşluk", text = "Türkçe") { k.type(" ") }
+                Key(keys, 4f, "Boşluk", text = if (k.steering) "◂  İmleç  ▸" else "Türkçe", steer = k) { k.type(" ") }
+                Key(keys, 1f, "İmleci sola götür", KeyKind.Side, icon = PanoIcons.ChevronLeft, repeat = true) { k.moveCursor(-1) }
+                Key(keys, 1f, "İmleci sağa götür", KeyKind.Side, icon = PanoIcons.ChevronRight, repeat = true) { k.moveCursor(1) }
                 Key(keys, 1f, "Nokta", text = ".") { k.type(".") }
                 val (label, icon) = when (k.enter) {
                     EnterKind.Search -> "Ara" to PanoIcons.Search
@@ -172,6 +178,7 @@ private fun RowScope.Key(
     icon: ImageVector? = null,
     hint: String? = null,
     repeat: Boolean = false,
+    steer: PanoKeyboardService? = null,
     onLong: (() -> Unit)? = null,
     onTap: () -> Unit,
 ) {
@@ -185,7 +192,7 @@ private fun RowScope.Key(
             .semantics { contentDescription = label; role = Role.Button; onClick { tap(); true } }
             .pointerInput(repeat) {
                 awaitEachGesture {
-                    awaitFirstDown().consume()
+                    val down = awaitFirstDown().also { it.consume() }
                     pressed = true
                     try {
                         if (repeat) {
@@ -200,6 +207,23 @@ private fun RowScope.Key(
                                     wait = 60L
                                 }
                             }
+                        } else if (steer != null) {
+                            val up = try {
+                                withTimeout(350L) { waitForUpOrCancellation() }
+                            } catch (_: PointerEventTimeoutCancellationException) {
+                                steer.startSteering()
+                                // İlk harf hemen oynamasın: sayım parmağın basılı tutma bittiğindeki yerinden başlar.
+                                var from = Float.NaN
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                    if (from.isNaN()) from = change.previousPosition.x
+                                    change.consume()
+                                    if (!change.pressed) break
+                                    steer.steer(((change.position.x - from) / STEER_STEP.toPx()).toInt())
+                                }
+                                null
+                            }
+                            if (up != null) { up.consume(); tap() }
                         } else {
                             val up = try {
                                 if (long == null) waitForUpOrCancellation() else withTimeout(450L) { waitForUpOrCancellation() }
@@ -212,6 +236,7 @@ private fun RowScope.Key(
                         }
                     } finally {
                         pressed = false
+                        steer?.stopSteering()
                     }
                 }
             }

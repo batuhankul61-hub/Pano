@@ -1,8 +1,10 @@
 package app.pano.launcher.navigation
 
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,7 +63,7 @@ class Route(
 
 /**
  * OpenStreetMap tabanlı ücretsiz servisler, anahtar gerekmez:
- *  - Arama: Photon (komoot) — https://photon.komoot.io
+ *  - Arama: Photon (komoot) — https://photon.komoot.io; o kapalıyken Nominatim (yalnızca Ara tuşuyla)
  *  - Rota: FOSSGIS'in Valhalla sunucusu — https://valhalla1.openstreetmap.de (Türkçe yönlendirme)
  * İkisi de "makul kullanım" ister: aramada yazarken bekleme süresi var, rota yalnızca gerektiğinde
  * (önizleme, rotadan çıkınca) istenir. Yoğun kullanımda kendi sunucumuza geçmek gerekir.
@@ -70,24 +72,45 @@ object RouteEngine {
     private const val TAG = "RouteEngine"
     private const val USER_AGENT = "Pano-launcher/1.0 (Android)"
     private const val PHOTON = "https://photon.komoot.io/api/"
+    private const val NOMINATIM = "https://nominatim.openstreetmap.org/search"
     private const val VALHALLA = "https://valhalla1.openstreetmap.de/route"
     private const val TRACE_ATTRIBUTES = "https://valhalla1.openstreetmap.de/trace_attributes"
 
     /** Yakın çevre: konumun her yönünde bu kadar. */
     private const val NEAR_KM = 60.0
 
+    /** [down]: yazarken aranan sunucu (Photon) yanıt vermiyor; [submitted] aramayla yedeğe sorulabilir. */
+    class SearchResult(val places: List<Place>, val down: Boolean = false)
+
+    private const val PHOTON_REST_MS = 60_000L
+    @Volatile private var photonDownAt = -PHOTON_REST_MS
+
     /**
      * Yer arar: yakın çevre ve ülke geneli aynı anda sorulur, sıra [PlaceRank]'ten gelir. Bütün dünyaya
-     * yalnızca ikisinde de adı tutan yer yoksa bakılır. Hata olursa boş liste.
+     * yalnızca ikisinde de adı tutan yer yoksa bakılır. Photon yanıt vermezse bir dakika yoklanmaz ve
+     * yalnızca kullanıcı aramayı kendisi başlattıysa ([submitted]) Nominatim'e sorulur: onun kullanım
+     * koşulları yazarken aramayı yasaklıyor.
      */
-    suspend fun search(query: String, nearLat: Double?, nearLon: Double?): List<Place> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, nearLat: Double?, nearLon: Double?, submitted: Boolean = true): SearchResult = withContext(Dispatchers.IO) {
         val q = query.trim()
-        if (q.length < 2) return@withContext emptyList()
-        val bias = if (nearLat != null && nearLon != null) "&lat=$nearLat&lon=$nearLon" else ""
+        if (q.length < 2) return@withContext SearchResult(emptyList())
         // Türkiye dışındaysa ülke süzgeci yanlış olur; konum bilinmiyorsa Türkiye varsayılır.
         val inTurkey = nearLat == null || nearLon == null || (nearLat in 35.8..42.2 && nearLon in 25.6..44.9)
+        if (SystemClock.elapsedRealtime() - photonDownAt >= PHOTON_REST_MS) {
+            photon(q, nearLat, nearLon, inTurkey)?.let { return@withContext SearchResult(it) }
+            photonDownAt = SystemClock.elapsedRealtime()
+        }
+        if (!submitted) return@withContext SearchResult(emptyList(), down = true)
+        val hits = nominatim(q, nearLat, nearLon, inTurkey) ?: return@withContext SearchResult(emptyList(), down = true)
+        val (near, far) = hits.partition { nearLat != null && nearLon != null && distanceM(nearLat, nearLon, it.place.lat, it.place.lon) < NEAR_KM * 1000 }
+        SearchResult(PlaceRank.merge(q, near, far))
+    }
+
+    /** Photon hiç yanıt vermediyse null. */
+    private suspend fun photon(q: String, nearLat: Double?, nearLon: Double?, inTurkey: Boolean): List<Place>? = coroutineScope {
+        val bias = if (nearLat != null && nearLon != null) "&lat=$nearLat&lon=$nearLon" else ""
         val turkey = if (inTurkey) "&countrycode=TR" else ""
-        val near = async { if (nearLat != null && nearLon != null) fetchPlaces(q, bias + nearBox(nearLat, nearLon) + turkey) else emptyList() }
+        val near = async { if (nearLat != null && nearLon != null) fetchPlaces(q, bias + "&bbox=" + nearBox(nearLat, nearLon) + turkey) else emptyList() }
         // Yüksek ölçek şehirleri öne çıkarır; yoksa İstanbul'da "ankara" yalnızca sokak adı buluyordu.
         val country = async { if (inTurkey) fetchPlaces(q, "$bias$turkey&location_bias_scale=0.8") else emptyList() }
         val nearHits = near.await()
@@ -95,14 +118,37 @@ object RouteEngine {
         val found = nearHits.orEmpty() + countryHits.orEmpty()
         // Sunucu hata verdiyse üçüncü istek atılmaz: Photon çok istekte bağlantıyı reddediyor.
         val failed = nearHits == null || countryHits == null
+        if (failed && found.isEmpty()) return@coroutineScope null
         val world = if (!failed && found.none { PlaceRank.matches(q, it) }) fetchPlaces(q, bias) else null
         PlaceRank.merge(q, nearHits.orEmpty(), countryHits.orEmpty(), world.orEmpty())
+    }
+
+    /** Yedek arama (OpenStreetMap Nominatim). Kelimelerin tam yazılmasını ister. Hatada null. */
+    private fun nominatim(q: String, lat: Double?, lon: Double?, inTurkey: Boolean): List<PlaceHit>? = runCatching {
+        val url = "$NOMINATIM?q=${URLEncoder.encode(q, "UTF-8")}&format=jsonv2&addressdetails=1&limit=15" +
+            (if (inTurkey) "&countrycodes=tr" else "") +
+            (if (lat != null && lon != null) "&viewbox=" + nearBox(lat, lon) else "")
+        parseNominatim(get(url))
+    }.onFailure { Log.w(TAG, "yedek arama: $it") }.getOrNull()
+
+    internal fun parseNominatim(text: String): List<PlaceHit> {
+        val list = JSONArray(text)
+        return (0 until list.length()).mapNotNull { i ->
+            val o = list.getJSONObject(i)
+            val name = o.optStringOrNull("name") ?: return@mapNotNull null
+            val a = o.optJSONObject("address") ?: JSONObject()
+            fun first(vararg keys: String) = keys.firstNotNullOfOrNull { a.optStringOrNull(it) }
+            val detail = listOfNotNull(first("road"), first("suburb", "neighbourhood", "village"), first("town", "city", "county"), first("province", "state"))
+                .distinct().filter { it != name }.joinToString(", ")
+            val city = o.optString("addresstype") in setOf("city", "town", "province")
+            PlaceHit(Place(name, detail, o.getString("lat").toDouble(), o.getString("lon").toDouble()), city, first("province", "state").orEmpty())
+        }
     }
 
     private fun nearBox(lat: Double, lon: Double): String {
         val dLat = NEAR_KM / 111.0
         val dLon = dLat / Math.cos(Math.toRadians(lat)).coerceAtLeast(0.1)
-        return "&bbox=${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}"
+        return "${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}"
     }
 
     /** Ağ ya da sunucu hatasında null. */
