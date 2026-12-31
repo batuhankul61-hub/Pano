@@ -33,6 +33,8 @@ class ClipFinderTest {
     @Test fun `canli ve cover geri planda, istenmisse degil`() {
         val l = listOf(Candidate("a", "Duman - Seni Kendime Sakladım (Live)", "Duman"), Candidate("b", "Duman - Seni Kendime Sakladım", "Duman"))
         assertEquals("b", ids(l, "Seni Kendime Sakladım", "Duman").first())
+        // Şarkının adında geçen sözcük ceza almaz.
+        assertEquals(listOf("d"), ids(listOf(Candidate("d", "Tones And I - Dance Monkey", "Tones And I")), "Dance Monkey", "Tones And I"))
         assertEquals("a", ids(l, "Seni Kendime Sakladım (Live)", "Duman").first())
     }
 
@@ -71,5 +73,26 @@ class ClipFinderTest {
         assertFalse(clipAllowed(s.copy(gear = Gear.P, speedKmh = 12), true))
         assertFalse(clipAllowed(s.copy(gear = null), true))
         assertFalse(clipAllowed(s.copy(isPreview = true, gear = null), false))
+    }
+
+    @Test
+    fun geminiAnahtariAcikcaSoylenir() {
+        assertTrue(ClipFinder.errorMessage(401, "required").contains("AIza"))
+    }
+
+    /** 31.12.2026'da gerçek aramada gelenler: dans videosu ve kapak resimli kayıt klip sanılmıştı. */
+    @Test fun `dans, konser cekimi ve kapak resimli kayit klip degil`() {
+        val weeknd = listOf(
+            Candidate("dans", "The Weeknd - Blinding Lights  - Vintage Dance Choreography - Roberto F", "Roberto Formentini"),
+            Candidate("kopya", "The Weeknd \"Blinding Lights\" (Music Video)", "Pop Stars Inc."),
+            Candidate("resmi", "The Weeknd - Blinding Lights (Official Video)", "TheWeekndVEVO"),
+        )
+        assertEquals(listOf("resmi", "kopya"), ids(weeknd, "Blinding Lights", "The Weeknd"))
+        val mamacita = listOf(
+            Candidate("kapak", "Mamacita", "Travis Scott - Topic"),
+            Candidate("konser", "Travis Scott - Mamacita (Zenith Paris 23/06/2017)", "Anisse Bader"),
+            Candidate("festival", "Travis Scott - Mamacita | Rolling Loud California 2023", "Burak"),
+        )
+        assertTrue(ids(mamacita, "Mamacita (feat. Rich Homie Quan & Young Thug)", "Travis Scott, Rich Homie Quan").isEmpty())
     }
 }

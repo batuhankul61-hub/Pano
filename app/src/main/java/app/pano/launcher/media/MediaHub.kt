@@ -98,15 +98,19 @@ object MediaHub {
 
     /**
      * Emülatörde müzik ekranını denemek için örnek parça (yalnızca debug): `pano_debug.xml` içinde
-     * `preview_music` = "sarki" ya da "radyo".
+     * `preview_music` = "sarki", "uzun" (uzun ad, çok kaynak) ya da "radyo"; `preview_title` ve
+     * `preview_artist` ile gerçek bir parça adı verilir (klip araması için).
      */
     fun preview(context: Context) {
         if (!app.pano.launcher.BuildConfig.DEBUG) return
-        val kind = context.getSharedPreferences("pano_debug", Context.MODE_PRIVATE).getString("preview_music", null) ?: return
+        val prefs = context.getSharedPreferences("pano_debug", Context.MODE_PRIVATE)
+        val kind = prefs.getString("preview_music", null) ?: return
         val radio = if (kind == "radyo") RadioStation("FM", "Örnek Radyo", "98.4 MHz") else null
-        previewSources = listOf("Spotify", "Bluetooth", "Radyo").mapIndexed { i, l -> MediaSource(l, l, "", l == "Radyo", if (radio == null) i == 0 else i == 2, false) }
+        val long = kind == "uzun"
+        previewSources = (if (long) listOf("Spotify", "Apple Music", "YouTube Music", "YouTube", "Kick", "NewPipe", "Radyo") else listOf("Spotify", "Bluetooth", "Radyo")).mapIndexed { i, l -> MediaSource(l, l, "", l == "Radyo", if (radio == null) i == 0 else l == "Radyo", false) }
         _state.value = NowPlaying(
-            "Örnek parça adı biraz uzun", "Örnek sanatçı",
+            prefs.getString("preview_title", null) ?: if (long) "Örnek Parça (feat. Birinci Uzun Konuk & İkinci Konuk)" else "Örnek parça adı biraz uzun",
+            prefs.getString("preview_artist", null) ?: if (long) "Örnek Sanatçı, Birinci Uzun Konuk, İkinci Konuk" else "Örnek sanatçı",
             if (radio == null) android.graphics.BitmapFactory.decodeResource(context.resources, app.pano.launcher.R.drawable.duvar_gun_batimi) else null,
             true, 83_000, android.os.SystemClock.elapsedRealtime(), 1f, 214_000, "", radio,
         )

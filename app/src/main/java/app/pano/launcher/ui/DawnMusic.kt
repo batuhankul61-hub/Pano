@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import app.pano.launcher.BuildConfig
 import app.pano.launcher.Launch
 import app.pano.launcher.R
+import app.pano.launcher.media.ClipFinder
 import app.pano.launcher.media.MediaHub
 import app.pano.launcher.media.NowPlaying
 import app.pano.launcher.vehicle.VehicleHub
@@ -80,7 +81,7 @@ internal fun DawnMusic(onClose: () -> Unit) {
         Backdrop(p?.art)
         Column(Modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, bottom = 30.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { SourceButtons(Modifier, Alignment.CenterStart) }
+                Box(Modifier.weight(1f)) { SourceButtons(Modifier, Alignment.CenterStart, dense = true) }
                 Spacer(Modifier.width(16.dp))
                 RoundIconButton(PanoIcons.Close, "Kapat", onClose, Glass, Color.White, size = 72.dp, iconSize = 24.dp)
             }
@@ -141,19 +142,22 @@ private fun Track(p: NowPlaying?, clip: ClipState, modifier: Modifier) {
                 }
                 Spacer(Modifier.width(32.dp))
             }
-            val title = p?.displayTitle ?: "Müzik çalmıyor"
+            // Klip yanında sütun dar: "(feat. …)" ve "Remastered" yazılmaz, ad kesilmez.
+            val title = p?.displayTitle?.let { if (clip.videoId != null) ClipFinder.cleanTitle(it) else it } ?: "Müzik çalmıyor"
             val subtitle = if (p == null) "Üstten bir kaynak seç ya da oynat'a dokun" else if (p.radio != null) p.displaySubtitle + " · Canlı yayın" else p.displaySubtitle
+            // Klip uyarısı çıkınca ad iki, sanatçı bir satıra iner: uyarı ilerleme çubuğuna dayanmaz.
+            val tight = clip.message != null
             Column(Modifier.weight(1f)) {
             AnimatedContent(
                 title to subtitle, transitionSpec = { skin.textIn.togetherWith(skin.textOut) }, label = "parça",
             ) { (t, s) ->
                 Column(Modifier.fillMaxWidth()) {
                     Text(
-                        t, color = Color.White, fontSize = 46.sp, lineHeight = 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        t, color = Color.White, fontSize = if (tight) 38.sp else 46.sp, lineHeight = if (tight) 46.sp else 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp,
+                        maxLines = if (tight) 2 else 3, overflow = TextOverflow.Ellipsis,
                     )
                     if (s.isNotBlank()) Text(
-                        s, color = Soft, fontSize = 26.sp, lineHeight = 34.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
+                        s, color = Soft, fontSize = 26.sp, lineHeight = 34.sp, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
                     )
                 }
             }
