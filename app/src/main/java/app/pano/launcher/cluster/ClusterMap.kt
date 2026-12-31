@@ -148,10 +148,23 @@ object ClusterMap {
     fun start(context: Context) {
         if (_status.value.phase != Phase.Off) return
         prepare(context)
+        memory?.forRoute = false
         VehicleHub.start(context)
         startWatchers(context.applicationContext)
         begin()
         scope.launch { if (session() == End.CarOff) waitForCar(context.applicationContext) }
+    }
+
+    /** Son açılışı kullanıcı değil, başlayan rota yaptı. */
+    internal val openedForRoute: Boolean get() = memory?.forRoute == true
+
+    /** Rota için kendiliğinden açar ([ClusterRoute]): önce hızın okunduğu ve uyarı olmadığı görülür. Ana iş parçacığından çağrılmalı. */
+    internal fun startWhenSafe(context: Context) {
+        if (_status.value.phase != Phase.Off) return
+        prepare(context)
+        memory?.forRoute = true
+        VehicleHub.start(context)
+        waitForCar(context.applicationContext)
     }
 
     private fun prepare(context: Context) {
@@ -181,6 +194,8 @@ object ClusterMap {
         prepare(context)
         val m = memory ?: return
         if (_status.value.phase != Phase.Off) return
+        // Rota Pano yeniden başlayınca kalmaz; onun için açılmış harita da kendiliğinden dönmez.
+        if (m.forRoute) { m.forget(); m.forRoute = false }
         val what = ClusterMemory.atStartup(m.open, m.carOff, awake())
         Log.i(TAG, "başlangıç: $what")
         when (what) {

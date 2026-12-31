@@ -108,6 +108,8 @@ data class StyleSettings(
     val clusterGuidance: Boolean = false,
     /** Yalnızca göstergedeki haritanın yakınlığı: hıza göre seçilen yakınlığa eklenen yarım kademeler, -4…4 (`cluster/ClusterScreen.kt`). */
     val clusterZoom: Int = 0,
+    /** Pano'da rota başlayınca göstergeye harita gelsin, bitince gitsin (`cluster/ClusterRoute.kt`). Araçta denenmedi; varsayılan kapalı. */
+    val clusterMapOnRoute: Boolean = false,
     /** Akşam, araç park hâlindeyken batarya bu yüzdenin altındaysa uyar (`vehicle/ChargeReminder.kt`). */
     val chargeReminder: Boolean = true,
     val chargeReminderPercent: Int = 30,
@@ -161,6 +163,7 @@ object Settings {
             vehicleCommands = p.getBoolean("vehicleCommands", d.vehicleCommands),
             clusterGuidance = p.getBoolean("clusterGuidance", d.clusterGuidance),
             clusterZoom = p.getInt("clusterZoom", d.clusterZoom),
+            clusterMapOnRoute = p.getBoolean("clusterMapOnRoute", d.clusterMapOnRoute),
             chargeReminder = p.getBoolean("chargeReminder", d.chargeReminder),
             chargeReminderPercent = p.getInt("chargeReminderPercent", d.chargeReminderPercent),
             developerMode = p.getBoolean("developerMode", d.developerMode),
@@ -187,6 +190,7 @@ object Settings {
             ?.putBoolean("vehicleCommands", s.vehicleCommands)
             ?.putBoolean("clusterGuidance", s.clusterGuidance)
             ?.putInt("clusterZoom", s.clusterZoom)
+            ?.putBoolean("clusterMapOnRoute", s.clusterMapOnRoute)
             ?.putBoolean("chargeReminder", s.chargeReminder)
             ?.putInt("chargeReminderPercent", s.chargeReminderPercent)
             ?.putBoolean("developerMode", s.developerMode)
