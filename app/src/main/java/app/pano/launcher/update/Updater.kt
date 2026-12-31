@@ -224,6 +224,7 @@ object Updater {
             val pi = PendingIntent.getBroadcast(
                 context, id, Intent(ACTION_INSTALL).setPackage(context.packageName), flags,
             )
+            Restart.expect(context)
             session.commit(pi.intentSender)
         }
         Log.i(TAG, "yükleme oturumu gönderildi")

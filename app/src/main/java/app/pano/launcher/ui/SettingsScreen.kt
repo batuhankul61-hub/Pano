@@ -873,6 +873,12 @@ private fun UpdateSettings() {
                     s !is app.pano.launcher.update.Updater.Status.Downloading,
                 color = colors.text,
             ) { scope.launch { up.check(context) } }
+            SmallButton(
+                "Pano'yu yeniden başlat",
+                enabled = s !is app.pano.launcher.update.Updater.Status.Downloading &&
+                    s !is app.pano.launcher.update.Updater.Status.Installing,
+                color = colors.text,
+            ) { app.pano.launcher.update.Restart.now(context) }
         }
         if (status is app.pano.launcher.update.Updater.Status.Available) {
             val notes = (status as app.pano.launcher.update.Updater.Status.Available).release.notes

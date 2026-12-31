@@ -171,5 +171,13 @@
                 <action android:name="app.pano.launcher.UPDATE_INSTALL" />
             </intent-filter>
         </receiver>
+        <!-- Güncelleme kurulunca Pano yeniden açılır (update/Restart.kt). -->
+        <receiver
+            android:name=".update.Restart$Replaced"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
