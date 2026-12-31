@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -65,6 +67,8 @@ object BarOverlay {
     private var unitPx = 1f
     /** Aracın ana ekranı önde: şerit görünmez ve dokunuş almaz. */
     private var suppressed = false
+    /** Pano klavyesi açık: şerit klavyenin üst katmanında kaldığı için gizlenir, yoksa son tuş satırını örter. */
+    internal val keyboardOpen = MutableStateFlow(false)
     /** Şeridin boyu (piksel); uygulamalardan bu kadar yer ayrılır. */
     private var barPx = 0
     /** Ekranın gerçek yüksekliği (piksel). */
@@ -230,10 +234,9 @@ object BarOverlay {
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = s
         s.launch {
-            ForegroundApp.pkg.collect { pkg ->
-                val home = ForegroundApp.isHome(context, pkg)
-                setSuppressed(home, gap = !home)
-            }
+            // Alt boşluk klavyeyle değişmez: yazarken öndeki uygulama yeniden boyutlanmasın.
+            combine(ForegroundApp.pkg, keyboardOpen) { pkg, keyboard -> ForegroundApp.isHome(context, pkg) to keyboard }
+                .collect { (home, keyboard) -> setSuppressed(home || keyboard, gap = !home) }
         }
     }
 
@@ -253,7 +256,7 @@ object BarOverlay {
         lp.flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         runCatching { v.context.getSystemService(WindowManager::class.java)?.updateViewLayout(v, lp) }
-        Log.i(TAG, if (on) "aracın ana ekranı önde: şerit gizlendi" else "şerit gösteriliyor")
+        Log.i(TAG, if (on) "şerit gizlendi (aracın ana ekranı ya da klavye)" else "şerit gösteriliyor")
     }
 
     /** Şeritteki kart düğmeleri (Ev, Uygulamalar, Ayarlar, Müzik) Pano'yu o kartla açar. */
@@ -267,21 +270,21 @@ object BarOverlay {
             )
         }.onFailure { Log.w(TAG, "Pano açılamadı: $it") }
     }
+}
 
-    /** Pencere katmanındaki Compose için yaşam döngüsü (etkinlik yok). */
-    private class OverlayOwner : SavedStateRegistryOwner {
-        private val registry = LifecycleRegistry(this)
-        private val saved = SavedStateRegistryController.create(this)
-        override val lifecycle: Lifecycle get() = registry
-        override val savedStateRegistry get() = saved.savedStateRegistry
+/** Pencere katmanındaki Compose için yaşam döngüsü (etkinlik yok). */
+internal class OverlayOwner : SavedStateRegistryOwner {
+    private val registry = LifecycleRegistry(this)
+    private val saved = SavedStateRegistryController.create(this)
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry get() = saved.savedStateRegistry
 
-        fun start() {
-            saved.performRestore(null)
-            registry.currentState = Lifecycle.State.RESUMED
-        }
+    fun start() {
+        saved.performRestore(null)
+        registry.currentState = Lifecycle.State.RESUMED
+    }
 
-        fun destroy() {
-            registry.currentState = Lifecycle.State.DESTROYED
-        }
+    fun destroy() {
+        registry.currentState = Lifecycle.State.DESTROYED
     }
 }

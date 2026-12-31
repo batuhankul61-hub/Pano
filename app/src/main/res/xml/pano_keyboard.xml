@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pano'nun Türkçe klavyesi (keyboard/PanoKeyboardService.kt) -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android">
+    <subtype
+        android:imeSubtypeLocale="tr_TR"
+        android:imeSubtypeMode="keyboard" />
+</input-method>

@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.pano.launcher.media.MediaHub
+import app.pano.launcher.ui.KeyboardGap
 import app.pano.launcher.ui.AppsScreen
 import app.pano.launcher.ui.ClimateScreen
 import app.pano.launcher.ui.DesignCanvas
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
         app.pano.launcher.system.Overscan.installGuard(this)
         app.pano.launcher.system.BydMute.init(this)
         app.pano.launcher.phone.CallHub.init(this)
+        app.pano.launcher.keyboard.PanoKeyboard.restore(this)
         // Pencere her zaman tüm ekranı kaplar; sistem çubukları görünüp kaybolunca pencere boyu
         // değişmez (içerik kenar boşluklarını kendisi ayarlar). Sağ paneldeki uygulama penceresi
         // Pano'nun ölçtüğü yerde kalsın diye gerekli.
@@ -67,7 +69,10 @@ class MainActivity : ComponentActivity() {
             // Ayar açıksa aracın alt sistem çubuğu gizlenir; alttan kaydırınca kısa süre görünür.
             androidx.compose.runtime.LaunchedEffect(style.hideSystemBar) { applySystemBar(style.hideSystemBar) }
             PanoTheme(style) {
-                PanoApp(screen.value) { screen.value = it }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                    PanoApp(screen.value) { screen.value = it }
+                    KeyboardGap()
+                }
             }
         }
     }

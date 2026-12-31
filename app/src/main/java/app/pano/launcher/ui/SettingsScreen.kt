@@ -260,6 +260,13 @@ private fun SystemSection() {
             else "Diğer uygulamalarda da gizlemek için bilgisayardan bir kez:\nadb shell pm grant app.pano.launcher android.permission.WRITE_SECURE_SETTINGS",
         ) { on -> Settings.update { it.copy(hideSystemBar = on) } }
         Divider()
+        var keyboard by remember { mutableStateOf(app.pano.launcher.keyboard.PanoKeyboard.isOn(context)) }
+        SwitchRowSetting(
+            "Pano klavyesi",
+            "Türkçe, temaya uyan klavye; bütün uygulamalarda açılır",
+            keyboard,
+        ) { on -> keyboard = app.pano.launcher.keyboard.PanoKeyboard.set(context, on) }
+        Divider()
         LinkRow("Android ayarları", "Wi-Fi, Bluetooth, ses, ekran") { Launch.settings(context) }
         Divider()
         LinkRow("Varsayılan ana ekran", "Pano'yu ana ekran olarak seç") {

@@ -157,6 +157,20 @@
             </intent-filter>
         </service>
 
+        <!-- Pano klavyesi (kullanıcı Ayarlar › Ekran ve sistem'den açar) -->
+        <service
+            android:name=".keyboard.PanoKeyboardService"
+            android:exported="true"
+            android:label="Pano klavyesi"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/pano_keyboard" />
+        </service>
+
         <!-- Pano Asistan: direksiyon tuşuyla arka planda açılan oturum (assistant/VoiceKey.kt) -->
         <service
             android:name=".assistant.AssistantForegroundService"

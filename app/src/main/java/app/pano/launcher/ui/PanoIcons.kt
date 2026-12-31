@@ -123,6 +123,11 @@ object PanoIcons {
     val ChevronRight = line("chevron.right", "M9.5 5l7 7-7 7", 2f)
     val ChevronUp = line("chevron.up", "M5 15l7-7 7 7", 2f)
     val ChevronDown = line("chevron.down", "M5 9l7 7 7-7", 2f)
+    val Shift = line("shift", "M12 4l8 8.5h-4V19H8v-6.5H4z", 1.9f)
+    val ShiftLock = line("shift.lock", "M12 3l8 8h-4v5H8v-5H4zM8 20h8", 1.9f)
+    val Return = line("return", "M19 6v5a3 3 0 0 1-3 3H5M9 10l-4 4 4 4", 2f)
+    val Check = line("checkmark", "M5 12.5l4.5 4.5L19 7.5", 2f)
+    val ArrowRight = line("arrow.right", "M5 12h14M13 6l6 6-6 6", 2f)
     val Close = line("xmark", "M6.5 6.5l11 11M17.5 6.5l-11 11", 2f)
     /** Tuş takımında son rakamı sil. */
     val Backspace = line("delete.left", "M9 5.5h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-6-6.5zM11.5 9.5l5 5M16.5 9.5l-5 5")
