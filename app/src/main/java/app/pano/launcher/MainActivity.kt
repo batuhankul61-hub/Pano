@@ -5,37 +5,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import app.pano.launcher.media.MediaHub
 import app.pano.launcher.ui.KeyboardGap
-import app.pano.launcher.ui.AppsScreen
-import app.pano.launcher.ui.ClimateScreen
-import app.pano.launcher.ui.DesignCanvas
-import app.pano.launcher.ui.Dock
-import app.pano.launcher.ui.HomeScreen
-import app.pano.launcher.ui.returnZoom
-import app.pano.launcher.ui.theme.LocalPano
-import app.pano.launcher.settings.LayoutStyle
-import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.Settings
-import app.pano.launcher.ui.CarPlayApp
-import app.pano.launcher.ui.SettingsScreen
 import app.pano.launcher.ui.theme.PanoTheme
-import app.pano.launcher.vehicle.ClimateState
 import app.pano.launcher.weather.WeatherHub
 
 enum class Screen { Home, Climate, Apps, Settings }
@@ -96,13 +75,6 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         // Başka uygulamadan dönünce sistem çubuğu yeniden görünebiliyor; ayar yeniden uygulanır.
         if (hasFocus && Settings.state.value.hideSystemBar) applySystemBar(true)
-        // Sağ paneldeki uygulama, Pano'ya dokunulunca arkaya düşer; gerekirse geri getirilir.
-        app.pano.launcher.system.SidePanel.onTopResumed(this, hasFocus)
-    }
-
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        app.pano.launcher.system.SidePanel.onTouch(this, ev)
-        return super.dispatchTouchEvent(ev)
     }
 
     /** Ana ekran tuşuna basılınca her zaman ana sayfaya dön. */
@@ -196,53 +168,16 @@ fun PanoApp(screen: Screen, onNavigate: (Screen) -> Unit) {
     // Launcher olduğumuz için geri tuşu uygulamadan çıkmaz, ana sayfaya döner.
     BackHandler { onNavigate(Screen.Home) }
 
-    // Yerleşimi seçilen tema belirler (VisualTheme.layout).
-    // Harita tüm ekranlar ve iki düzen arasında paylaşılıyor; geçişlerde yeniden yüklenmiyor.
+    // Harita tüm ekranlar arasında paylaşılıyor; geçişlerde yeniden yüklenmiyor.
     app.pano.launcher.ui.ProvideMapHolder {
         Box(Modifier.fillMaxSize()) {
-            val layout = LocalStyle.current.layout
-            // Uygulamalar her düzende tam ekran, simgeden büyüyerek açılır. Sağ panelde küçük pencere
-            // (eski CarPlay davranışı) kullanıcı isteğiyle kapatıldı; SidePanel kodu duruyor.
-            Launch.sideBySide = false
-            when (layout) {
-                LayoutStyle.CarPlay -> CarPlayApp(screen, climate, onNavigate)
-                LayoutStyle.Ufuk -> app.pano.launcher.ui.UfukApp(screen, climate, onNavigate)
-                LayoutStyle.Pano -> ClassicApp(screen, climate, onNavigate)
-            }
-            // WhatsApp / SMS mesajları her iki düzenin üstünde kısa bir banner olarak görünür.
-            if (layout == LayoutStyle.Ufuk) {
-                app.pano.launcher.ui.MessageBanner(app.pano.launcher.ui.UfukBannerArea.start, app.pano.launcher.ui.UfukBannerArea.end, app.pano.launcher.ui.UfukBannerArea.top, portraitAware = true)
-            } else {
-                app.pano.launcher.ui.MessageBanner()
-            }
+            app.pano.launcher.ui.UfukApp(screen, climate, onNavigate)
+            // WhatsApp / SMS mesajları kısa bir banner olarak görünür.
+            app.pano.launcher.ui.MessageBanner(app.pano.launcher.ui.UfukBannerArea.start, app.pano.launcher.ui.UfukBannerArea.end, app.pano.launcher.ui.UfukBannerArea.top, portraitAware = true)
             // Pano Asistan açıkken dock'un üstündeki gösterge.
             app.pano.launcher.assistant.AssistantOverlay()
             app.pano.launcher.ui.ChargeReminderCard()
             app.pano.launcher.ui.HomeReturnPrompt()
-        }
-    }
-}
-
-@Composable
-private fun ClassicApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit) {
-    val colors = LocalPano.current
-    // Sistem çubukları (durum çubuğu, gezinme çizgisi) içeriğin üstüne binmesin.
-    Box(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        DesignCanvas {
-            Column(
-                Modifier.fillMaxSize().returnZoom().padding(start = 32.dp, end = 32.dp, top = 26.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (screen) {
-                        Screen.Home -> HomeScreen(climate) { onNavigate(Screen.Climate) }
-                        Screen.Climate -> ClimateScreen(climate) { onNavigate(Screen.Home) }
-                        Screen.Apps -> AppsScreen { onNavigate(Screen.Home) }
-                        Screen.Settings -> SettingsScreen { onNavigate(Screen.Home) }
-                    }
-                }
-                Dock(climate, screen, onNavigate)
-            }
         }
     }
 }

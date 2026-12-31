@@ -8,45 +8,37 @@ import androidx.compose.runtime.mutableStateOf
 
 enum class ThemeMode(val label: String) { Auto("Otomatik"), Light("Gündüz"), Dark("Gece") }
 
-/** Ana ekranın hangi yerleşimle çizildiği; kullanıcı seçmez, [VisualTheme] belirler. */
-enum class LayoutStyle { Pano, CarPlay, Ufuk }
-
 /**
  * Kullanıcının seçtiği tek tema: yerleşim, renk ve şekil dili birlikte gelir. Ayarlar'daki kartlar bu
  * sırayla dizilir. [nightOnly] temaların yalnızca gece hâli ve kendi gece haritası var; gündüz/gece
  * seçimi ve harita stilleri onlarda gösterilmez.
  */
-enum class VisualTheme(val label: String, val layout: LayoutStyle, val nightOnly: Boolean = false, val maxTextSize: ThemeTextSize = ThemeTextSize.Huge) {
-    Ufuk("Ufuk", LayoutStyle.Ufuk),
-    Horizon("Gece Ufku", LayoutStyle.Ufuk, nightOnly = true),
-    Panorama("Panoramik", LayoutStyle.Ufuk, nightOnly = true),
-    HyperX("HyperX", LayoutStyle.Ufuk, nightOnly = true),
-    Alloy("Kızıl Alaşım", LayoutStyle.Ufuk, nightOnly = true),
-    Titan("Titan", LayoutStyle.Ufuk, nightOnly = true),
+enum class VisualTheme(val label: String, val nightOnly: Boolean = false) {
+    Ufuk("Ufuk"),
+    Horizon("Gece Ufku", nightOnly = true),
+    HyperX("HyperX", nightOnly = true),
+    Alloy("Kızıl Alaşım", nightOnly = true),
     /** Kutusuz, ince rakamlı; kayıtlı seçim bozulmasın diye adı Clear (eski Okunaklı). */
-    Clear("Sade", LayoutStyle.Ufuk),
+    Clear("Sade"),
     /** Manzara zeminli; göstergedeki eşi "Çift Kadran" olduğu için adı paketteki gibi Cift. */
-    Cift("Şafak", LayoutStyle.Ufuk, nightOnly = true),
-    /** Kartları dar: en büyük yazı sığmıyor. */
-    CarPlay("CarPlay", LayoutStyle.CarPlay, maxTextSize = ThemeTextSize.Large),
-    Classic("Klasik", LayoutStyle.Pano);
+    Cift("Şafak", nightOnly = true);
 
     companion object {
+        /** 0.2.185'te kaldırılan temalar; bunları kullanan Şafak'a geçer. */
+        internal val removed = setOf("Panorama", "Titan", "CarPlay", "Classic")
+
         /**
-         * Eski sürümde ayrı duran "Arayüz" ([layout]) ve "Görsel tema" ([look]) seçimlerinin karşılığı.
-         * Ekranı yerleşim belirlediği için o öne geçer: CarPlay ve Klasik kendileri olur, Ufuk'ta görsel
-         * tema korunur (kaldırılan Kıyı İzolini → Ufuk). Hiç seçim yoksa null.
+         * Kayıtlı temanın karşılığı; hiç seçim yoksa null. Çok eski sürümde seçim "Arayüz" ([layout]) ve
+         * "Görsel tema" ([look]) diye ikiye ayrılmıştı.
          */
-        fun fromLegacy(layout: String?, look: String?): VisualTheme? = when (layout) {
-            "CarPlay" -> CarPlay
-            "Pano" -> Classic
-            "Ufuk" -> when (look) {
-                "Horizon" -> Horizon
-                "Panorama" -> Panorama
-                "HyperX" -> HyperX
-                else -> Ufuk
+        fun fromSaved(theme: String?, layout: String? = null, look: String? = null): VisualTheme? {
+            val name = theme ?: when (layout) {
+                "CarPlay" -> "CarPlay"
+                "Pano" -> "Classic"
+                "Ufuk" -> look?.takeIf { it == "Horizon" || it == "Panorama" || it == "HyperX" } ?: "Ufuk"
+                else -> return null
             }
-            else -> null
+            return if (name in removed) Cift else entries.firstOrNull { it.name == name }
         }
     }
 }
@@ -127,9 +119,8 @@ data class StyleSettings(
     /** Normal'den farklı seçilen temalar. */
     val textSizes: Map<VisualTheme, ThemeTextSize> = emptyMap(),
 ) {
-    val layout: LayoutStyle get() = look.layout
     /** Seçili temanın yazı boyutu. */
-    val textSize: ThemeTextSize get() = minOf(textSizes[look] ?: ThemeTextSize.Normal, look.maxTextSize)
+    val textSize: ThemeTextSize get() = textSizes[look] ?: ThemeTextSize.Normal
 
     fun withTextSize(size: ThemeTextSize): StyleSettings =
         copy(textSizes = if (size == ThemeTextSize.Normal) textSizes - look else textSizes + (look to size))
@@ -146,7 +137,7 @@ object Settings {
     private const val TEXT_SIZE = "textSize_"
 
     /** Kaldırılan ayarların anahtarları; ilk kayıtta silinir. */
-    private val obsolete = listOf("layout", "look", "dock", "accent", "font")
+    private val obsolete = listOf("layout", "look", "dock", "accent", "font") + VisualTheme.removed.map { TEXT_SIZE + it }
     private var prefs: SharedPreferences? = null
     private val _state = mutableStateOf(StyleSettings())
     val state: State<StyleSettings> = _state
@@ -168,7 +159,7 @@ object Settings {
             chargeReminderPercent = p.getInt("chargeReminderPercent", d.chargeReminderPercent),
             developerMode = p.getBoolean("developerMode", d.developerMode),
             theme = enumOr(p.getString("theme", null), d.theme),
-            look = enumOr(p.getString(THEME, null), VisualTheme.fromLegacy(p.getString("layout", null), p.getString("look", null)) ?: d.look),
+            look = VisualTheme.fromSaved(p.getString(THEME, null), p.getString("layout", null), p.getString("look", null)) ?: d.look,
             map = enumOr(p.getString("map", null), d.map),
             mapNight = enumOr(p.getString("mapNight", null), d.mapNight),
             mapContrast = enumOr(p.getString("mapContrast", null), d.mapContrast),

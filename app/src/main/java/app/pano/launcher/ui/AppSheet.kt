@@ -1,15 +1,8 @@
 package app.pano.launcher.ui
 
-import android.annotation.SuppressLint
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
 
 /**
  * Sağdan kayarak gelen panel (Tesla'daki gibi): launcher'dan çıkmadan web uygulamaları
@@ -39,7 +32,6 @@ object AppSheet {
         private set
 
     fun openPhone() {
-        app.pano.launcher.system.SidePanel.close()
         page = null
         music = false
         nav = false
@@ -48,7 +40,6 @@ object AppSheet {
     }
 
     fun openQuick() {
-        app.pano.launcher.system.SidePanel.close()
         page = null
         music = false
         nav = false
@@ -57,7 +48,6 @@ object AppSheet {
     }
 
     fun open(title: String, url: String) {
-        app.pano.launcher.system.SidePanel.close()
         music = false
         nav = false
         phone = false
@@ -66,7 +56,6 @@ object AppSheet {
     }
 
     fun openMusic() {
-        app.pano.launcher.system.SidePanel.close()
         page = null
         nav = false
         phone = false
@@ -83,7 +72,6 @@ object AppSheet {
 
     fun openNav() {
         navCharging = false
-        app.pano.launcher.system.SidePanel.close()
         page = null
         music = false
         phone = false
@@ -103,31 +91,3 @@ object AppSheet {
     val YouTube = Page("YouTube", "https://m.youtube.com")
 }
 
-/** Panelin web görünümü; panel kapanınca yok edilir (ses / video da durur). */
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun SheetWebView(url: String, modifier: Modifier, onReady: (WebView) -> Unit = {}) {
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                // Bağlantılar panelin içinde açılsın, dış tarayıcıya gitmesin.
-                webViewClient = WebViewClient()
-                webChromeClient = WebChromeClient()
-                setBackgroundColor(android.graphics.Color.BLACK)
-                loadUrl(url)
-                onReady(this)
-            }
-        },
-        onRelease = { web ->
-            web.stopLoading()
-            web.loadUrl("about:blank")
-            web.destroy()
-        },
-    )
-}

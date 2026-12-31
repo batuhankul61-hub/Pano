@@ -24,7 +24,6 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import app.pano.launcher.settings.LayoutStyle
 import app.pano.launcher.settings.Settings as PanoSettings
 import app.pano.launcher.ui.SideVolumeHud
 import app.pano.launcher.ui.theme.PanoTheme
@@ -130,7 +129,6 @@ object VolumeHudOverlay {
         a.mode == AudioManager.MODE_IN_CALL || a.mode == AudioManager.MODE_IN_COMMUNICATION
 
     private fun onVolumeChanged(type: Int) {
-        if (PanoSettings.state.value.layout != LayoutStyle.Ufuk) return
         if (SystemClock.uptimeMillis() - ownChangeAt < 800) return
         val a = audio() ?: return
         val call = inCall(a)
@@ -153,7 +151,6 @@ object VolumeHudOverlay {
 
     /** Direksiyon tekeriyle sessize alındı / açıldı: bar "Kapalı" ya da düzeyle açılır. */
     private fun onMuteChanged(on: Boolean) {
-        if (PanoSettings.state.value.layout != LayoutStyle.Ufuk) return
         val a = audio() ?: return
         if (!inCall(a)) media.stream.intValue = AudioManager.STREAM_MUSIC
         naviActive.value = false

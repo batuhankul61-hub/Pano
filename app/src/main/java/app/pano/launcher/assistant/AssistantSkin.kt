@@ -4,11 +4,9 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -37,9 +35,6 @@ import app.pano.launcher.ui.HyperKeyBrush
 import app.pano.launcher.ui.HyperPanelShape
 import app.pano.launcher.ui.HyperRed
 import app.pano.launcher.ui.HyperSlant
-import app.pano.launcher.ui.PanoramaLight
-import app.pano.launcher.ui.SlantShape
-import app.pano.launcher.ui.TileBrush
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 
@@ -85,14 +80,6 @@ internal fun assistantSkin(): AssistantSkin {
             // Panelin altında ufuk çizgisi gibi sönen ışık.
             decor = { color -> drawRect(Brush.horizontalGradient(listOf(Color.Transparent, color.copy(alpha = 0.8f), Color.Transparent)), Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) },
         )
-        VisualTheme.Panorama -> AssistantSkin(
-            SlantShape, Brush.linearGradient(listOf(Color(0xFF0D1D35), Color(0xFF060D1A))),
-            BorderStroke(1.5.dp, Brush.verticalGradient(listOf(Color(0xCC4E9AE0), Color(0x40406C9C)))),
-            SlantShape, SlantShape, TileBrush, BorderStroke(1.dp, c.hairline),
-            listen = Color(0xFF57C7FF), think = Color(0xFF9A8CFF), speak = Color(0xFF5BE0C0), fail = Color(0xFFFF5A4F),
-            enter = SweepIn, exit = SweepOut, side = 56.dp,
-            decor = { color -> drawRect(Brush.horizontalGradient(listOf(Color.Transparent, PanoramaLight, color, Color.Transparent)), Offset(0f, 0f), Size(size.width, 3.dp.toPx())) },
-        )
         VisualTheme.HyperX -> AssistantSkin(
             HyperPanelShape, Brush.verticalGradient(listOf(Color(0xFF1B1C23), Color(0xFF0B0B0F))),
             BorderStroke(2.dp, Brush.horizontalGradient(0f to HyperRed, 0.35f to Color(0xFF6E0415), 1f to c.hairline)),
@@ -113,24 +100,6 @@ internal fun assistantSkin(): AssistantSkin {
             exit = fadeOut(tween(160)) + shrinkHorizontally(tween(200), androidx.compose.ui.Alignment.CenterHorizontally),
             side = 40.dp,
         )
-        VisualTheme.Titan -> AssistantSkin(
-            RoundedCornerShape(4.dp), Brush.verticalGradient(listOf(Color(0xFF2B333A), Color(0xFF1C2227))), BorderStroke(1.dp, Color(0xFF47535C)),
-            RoundedCornerShape(4.dp), RoundedCornerShape(4.dp), SolidColor(c.raised), BorderStroke(1.dp, c.hairline),
-            listen = Color(0xFFA5E1FF), think = Color(0xFFB0BBC3), speak = Color(0xFFF1F5F7), fail = Color(0xFFFF8A70),
-            enter = fadeIn(tween(120)) + expandVertically(tween(200), androidx.compose.ui.Alignment.Bottom),
-            exit = fadeOut(tween(140)) + shrinkVertically(tween(180), androidx.compose.ui.Alignment.Bottom),
-            // Üst kenarda hız cetvelindeki gibi ölçüm çizgileri.
-            decor = { color ->
-                val step = 20.dp.toPx()
-                var x = step
-                var i = 1
-                while (x < size.width) {
-                    val long = i % 5 == 0
-                    drawRect(if (long) color.copy(alpha = 0.8f) else Color(0xFF5B6871), Offset(x, 0f), Size(1.5.dp.toPx(), (if (long) 12 else 7).dp.toPx()))
-                    x += step; i++
-                }
-            },
-        )
         VisualTheme.Cift -> AssistantSkin(
             RoundedCornerShape(28.dp), Brush.verticalGradient(listOf(Color(0xF5141D44), Color(0xF50A1028))), BorderStroke(1.dp, c.hairline),
             CircleShape, CircleShape, SolidColor(c.raised), null,
@@ -142,15 +111,8 @@ internal fun assistantSkin(): AssistantSkin {
             listen = c.accent ?: c.text, think = c.secondary, speak = if (c.isDark) Color(0xFF3DDC68) else Color(0xFF007A2B),
             fail = if (c.isDark) Color(0xFFFF5A4D) else Color(0xFFC40012), enter = RiseIn, exit = RiseOut,
         )
-        VisualTheme.CarPlay -> AssistantSkin(
-            RoundedCornerShape(40.dp),
-            Brush.verticalGradient(if (c.isDark) listOf(Color(0xFF35353B), Color(0xFF1C1C20)) else listOf(Color(0xFFFFFFFF), Color(0xFFF0F0F5))),
-            BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (c.isDark) 0.30f else 0.9f), Color.White.copy(alpha = 0.05f)))),
-            CircleShape, CircleShape, plainKey, null,
-            listen = Accent.Blue, think = Color(0xFFBF5AF2), speak = Accent.Green, fail = Accent.Red, enter = RiseIn, exit = RiseOut,
-        )
-        VisualTheme.Ufuk, VisualTheme.Classic -> AssistantSkin(
-            RoundedCornerShape(if (look == VisualTheme.Classic) 36.dp else 32.dp), SolidColor(c.card), BorderStroke(1.dp, c.hairline),
+        VisualTheme.Ufuk -> AssistantSkin(
+            RoundedCornerShape(32.dp), SolidColor(c.card), BorderStroke(1.dp, c.hairline),
             CircleShape, CircleShape, plainKey, null,
             listen = Accent.Blue, think = Color(0xFFBF5AF2), speak = Accent.Green, fail = Accent.Red, enter = RiseIn, exit = RiseOut,
         )

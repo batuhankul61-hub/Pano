@@ -44,19 +44,11 @@ object Launch {
             ActivityOptions.makeBasic()
         }
         runCatching {
-            // WINDOWING_MODE_FULLSCREEN = 1 (gizli API; SidePanel da aynı yöntemle freeform istiyordu).
+            // WINDOWING_MODE_FULLSCREEN = 1 (gizli API).
             ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 1)
         }.onFailure { Log.w("Launch", "tam ekran istenemedi: ${it.javaClass.simpleName}") }
         return o.toBundle()
     }
-
-    /**
-     * Tesla tarzı sağ panel: true ise uygulamalar Pano'nun sağ panelinde pencere olarak açılır
-     * ([app.pano.launcher.system.SidePanel]); Pano tam ekran kalır. CarPlay düzeni açıkken
-     * MainActivity true yapar. Pano kullanıcı tarafından bölünmüş ekrana alınmışsa uygulama
-     * standart "yanına aç" ile diğer yarıda açılır.
-     */
-    @Volatile var sideBySide = false
 
     private fun Context.findActivity(): Activity? {
         var c: Context? = this
@@ -72,7 +64,6 @@ object Launch {
             // Pano bölünmüş ekrandaysa uygulama her düzende diğer yarıda açılır; tam ekran istemek
             // bölünmüş ekranı bozardı.
             val activity = if (side) context.findActivity() else null
-            var panel = false
             val pkg by lazy {
                 intent.component?.packageName ?: intent.`package`
                     ?: context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName
@@ -84,22 +75,10 @@ object Launch {
                     intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
                     ActivityOptions.makeBasic().toBundle()
                 }
-                !sideBySide -> options(anchor).also { fullscreen = true }
-                else -> {
-                    // Pano önce çubuklara yer açar (panel kayar), panelin yeni yeri ölçülünce açılır.
-                    if (app.pano.launcher.system.SidePanel.prepare()) {
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                            start(context, intent, failMessage, anchor, side)
-                        }, 150)
-                        return
-                    }
-                    app.pano.launcher.system.SidePanel.options(pkg)?.also { panel = true }
-                        ?: options(anchor).also { fullscreen = true }
-                }
+                else -> options(anchor).also { fullscreen = true }
             }
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts)
-            if (panel && activity != null) app.pano.launcher.system.SidePanel.opened(activity, intent)
-            else if (fullscreen) app.pano.launcher.system.FreeformFix.ensureFullscreen(context, pkg)
+            if (fullscreen) app.pano.launcher.system.FreeformFix.ensureFullscreen(context, pkg)
             lastLaunchAt = SystemClock.uptimeMillis()
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, failMessage, Toast.LENGTH_SHORT).show()

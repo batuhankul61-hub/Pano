@@ -2,7 +2,6 @@ package app.pano.launcher.cluster
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,23 +11,17 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -75,14 +68,10 @@ internal fun packageFrame(theme: VisualTheme) = ClusterFrame(430, bottom = if (t
 internal fun clusterFrame(theme: VisualTheme): ClusterFrame = when (theme) {
     VisualTheme.Ufuk -> ClusterFrame(270)
     VisualTheme.Horizon -> ClusterFrame(330)
-    VisualTheme.Panorama -> ClusterFrame(440)
     VisualTheme.HyperX -> ClusterFrame(520)
     VisualTheme.Alloy -> ClusterFrame(64, bottom = 205)
-    VisualTheme.Titan -> ClusterFrame(400)
-    VisualTheme.CarPlay -> ClusterFrame(352)
     VisualTheme.Clear -> ClusterFrame(430)
     VisualTheme.Cift -> ClusterFrame(430)
-    VisualTheme.Classic -> ClusterFrame(590)
 }
 
 @Composable
@@ -91,14 +80,10 @@ internal fun ClusterSkin(theme: VisualTheme, d: ClusterData, c: PanoColors) {
     when (theme) {
         VisualTheme.Ufuk -> UfukSkin(d, c)
         VisualTheme.Horizon -> HorizonSkin(d, c, a)
-        VisualTheme.Panorama -> PanoramaSkin(d, c, a)
         VisualTheme.HyperX -> HyperSkin(d, c, a)
         VisualTheme.Alloy -> AlloySkin(d, c, a)
-        VisualTheme.Titan -> TitanSkin(d, c, a)
-        VisualTheme.CarPlay -> CarPlaySkin(d, c)
         // Asıl görünümü gösterge paketindeki "Çift Kadran"; paket yoksa kutusuz sade düzen.
         VisualTheme.Clear, VisualTheme.Cift -> ClearSkin(d, c, a)
-        VisualTheme.Classic -> ClassicSkin(d, c)
     }
 }
 
@@ -115,15 +100,6 @@ private fun Art(draw: DrawScope.() -> Unit) = Canvas(Modifier.fillMaxSize()) {
 private fun poly(vararg p: Pair<Number, Number>) = Path().apply {
     p.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x.toFloat(), y.toFloat()) else lineTo(x.toFloat(), y.toFloat()) }
     close()
-}
-
-/** Yuvarlak çerçevenin dışını [brush] ile kapatır: altındaki harita yalnızca pencerede görünür. */
-private fun DrawScope.windowMask(r: Rect, radius: Float, brush: Brush) {
-    val path = Path().apply {
-        fillType = PathFillType.EvenOdd
-        addRect(Rect(0f, 0f, 1280f, 480f)); addRoundRect(RoundRect(r, CornerRadius(radius)))
-    }
-    drawPath(path, brush)
 }
 
 @Composable
@@ -218,29 +194,6 @@ private fun HorizonSkin(d: ClusterData, c: PanoColors, a: Color) {
     }
 }
 
-/** Panoramik: eğik cam kolon, mavi ışık kenarları, üstte yön çentiği. */
-@Composable
-private fun PanoramaSkin(d: ClusterData, c: PanoColors, a: Color) {
-    val info = d.guide != null || d.title != null
-    Art {
-        fade(Color(0xFF02040A), 250, 470)
-        val panel = poly(250 to 0, 510 to 0, 330 to 480, 30 to 480)
-        drawPath(panel, Brush.verticalGradient(listOf(Color(0xF20A1424), Color(0xF214253C), Color(0xF2070D18)), 0f, 480f))
-        drawLine(Brush.verticalGradient(listOf(Color.Transparent, a, a.copy(alpha = 0.2f)), 0f, 480f), Offset(510f, 0f), Offset(330f, 480f), 3f)
-        drawLine(Brush.verticalGradient(listOf(Color.Transparent, a.copy(alpha = 0.7f), Color.Transparent), 0f, 480f), Offset(250f, 0f), Offset(30f, 480f), 2f)
-        if (info) {
-            val notch = Path().apply { moveTo(470f, 92f); lineTo(520f, 92f); lineTo(556f, 164f); lineTo(806f, 164f); lineTo(842f, 92f); lineTo(1280f, 92f) }
-            drawPath(poly(520 to 92, 842 to 92, 806 to 164, 556 to 164), Color(0xF20A1424))
-            drawPath(notch, a.copy(alpha = 0.75f), style = Stroke(2f))
-        }
-        val tab = poly(128 to 306, 372 to 306, 352 to 358, 104 to 358)
-        drawPath(tab, a.copy(alpha = 0.10f)); drawPath(tab, a.copy(alpha = 0.6f), style = Stroke(1.5f))
-    }
-    Box(Modifier.at(144, 142).width(260.dp), contentAlignment = Alignment.TopCenter) { Speed(d, c, 112, FontWeight.Bold, c.secondary, Modifier, below = true) }
-    Box(Modifier.at(110, 312).width(256.dp), contentAlignment = Alignment.TopCenter) { Gears(d, a, c.secondary, 30.sp, 26, Modifier) }
-    Info(d, c, a, c.text, 226, Modifier.at(572, 98), size = 32)
-}
-
 /** HyperX: karbon panel, kırmızı enerji yarığı, tuş gibi vitesler, eğik kırmızı yön bayrağı. */
 @Composable
 private fun HyperSkin(d: ClusterData, c: PanoColors, a: Color) {
@@ -292,64 +245,6 @@ private fun AlloySkin(d: ClusterData, c: PanoColors, a: Color) {
     Info(music, c, a, c.text, 204, Modifier.at(632, 280), sub = a, empty = "Müzik yok")
 }
 
-/** Titan: solda hız cetveli, haritada ölçüm köşeleri, buz mavisi vurgu. */
-@Composable
-private fun TitanSkin(d: ClusterData, c: PanoColors, a: Color) {
-    val top = 104f; val bottom = 362f; val max = 160f
-    fun yOf(v: Float) = bottom - (bottom - top) * (v / max).coerceIn(0f, 1f)
-    Art {
-        fade(Color(0xFF0E1215), 330, 500)
-        for (v in 0..160 step 5) {
-            val major = v % 20 == 0
-            drawLine(if (major) c.secondary else c.hairline, Offset(108f, yOf(v.toFloat())), Offset(if (major) 128f else 118f, yOf(v.toFloat())), 1.5f)
-        }
-        d.speed?.let { s ->
-            val y = yOf(s.toFloat())
-            val mark = if (d.over) OverSpeed else a
-            drawLine(mark, Offset(106f, bottom), Offset(106f, y), 4f)
-            drawPath(poly(132 to y, 146 to y - 9, 146 to y + 9), mark)
-        }
-        // Harita çerçevesi: yalnızca köşeler.
-        val l = 392f; val r = 848f; val t = 98f; val b = 370f; val k = 24f
-        for ((x, dx) in listOf(l to k, r to -k)) for ((y, dy) in listOf(t to k, b to -k)) {
-            drawLine(a.copy(alpha = 0.7f), Offset(x, y), Offset(x + dx, y), 2f); drawLine(a.copy(alpha = 0.7f), Offset(x, y), Offset(x, y + dy), 2f)
-        }
-    }
-    for (v in 0..160 step 40) Text("$v", color = c.secondary, fontSize = 15.sp, lineHeight = 18.sp, textAlign = TextAlign.End,
-        modifier = Modifier.at(64, (yOf(v.toFloat()) - 9).toInt()).width(36.dp))
-    Gears(d, a, c.tertiary, 28.sp, 22, Modifier.at(166, 106))
-    Speed(d, c, 108, FontWeight.Light, a, Modifier.at(160, 172))
-    if (d.guide != null || d.title != null) Box(Modifier.at(410, 112).background(c.glass).padding(12.dp, 6.dp)) {
-        Info(d, c, a, a, 270, Modifier, size = 34, weight = FontWeight.Medium)
-    }
-}
-
-/** CarPlay: renkli duvar kâğıdı, camlı hız kartı, yuvarlak harita penceresi, yüzen yön hapı. */
-@Composable
-private fun CarPlaySkin(d: ClusterData, c: PanoColors) {
-    Art {
-        val wall = Brush.linearGradient(listOf(Color(0xFF16357F), Color(0xFF1B1A55), Color(0xFF32105C), Color(0xFF14061F)), Offset.Zero, Offset(1280f, 480f))
-        val window = Rect(352f, 97f, 850f, 371f)
-        windowMask(window, 26f, wall)
-        drawRoundRect(Color(0x40FFFFFF), window.topLeft, window.size, CornerRadius(26f), style = Stroke(1.5f))
-        drawRoundRect(Color(0x26FFFFFF), Offset(64f, 97f), Size(272f, 274f), CornerRadius(26f))
-        drawRoundRect(Color(0x40FFFFFF), Offset(64f, 97f), Size(272f, 274f), CornerRadius(26f), style = Stroke(1.5f))
-    }
-    Box(Modifier.at(64, 128).width(272.dp), contentAlignment = Alignment.TopCenter) { Speed(d, c, 118, FontWeight.SemiBold, Color(0xCCFFFFFF), Modifier, below = true) }
-    Row(Modifier.at(84, 308).clip(RoundedCornerShape(24.dp)).background(Color(0x33000000)).padding(4.dp)) {
-        Gear.entries.forEach { g ->
-            val on = d.gear == g
-            Box(Modifier.size(56.dp, 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Color(0xFF0A84FF) else Color.Transparent), contentAlignment = Alignment.Center) {
-                Text(g.name, color = if (on) Color.White else Color(0xB3FFFFFF), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-    if (d.guide != null || d.title != null) Row(Modifier.at(368, 110).clip(RoundedCornerShape(20.dp)).background(Color(0xE6252345))
-        .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(20.dp)).padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Info(d, c, Color(0xFF4DA3FF), Color.White, 260, Modifier, size = 34, sub = Color(0xCCFFFFFF))
-    }
-}
-
 /** Sade: solda düz zemin üstünde büyük, ince hız; altında vites ve yön. */
 @Composable
 private fun ClearSkin(d: ClusterData, c: PanoColors, a: Color) {
@@ -359,19 +254,3 @@ private fun ClearSkin(d: ClusterData, c: PanoColors, a: Color) {
     Info(d, c, a, c.text, 330, Modifier.at(64, 312), size = 40, sub = c.secondary)
 }
 
-/** Klasik: siyah zemin, koyu kartlar; ortada ince hız, solda yön/müzik, sağda harita kartı. */
-@Composable
-private fun ClassicSkin(d: ClusterData, c: PanoColors) {
-    Art {
-        val window = Rect(590f, 97f, 850f, 371f)
-        windowMask(window, 22f, Brush.verticalGradient(listOf(Color.Black, Color.Black)))
-        drawRoundRect(c.hairline, window.topLeft, window.size, CornerRadius(22f), style = Stroke(1.5f))
-        drawRoundRect(c.card, Offset(64f, 97f), Size(240f, 274f), CornerRadius(22f))
-        drawRoundRect(c.hairline, Offset(64f, 97f), Size(240f, 274f), CornerRadius(22f), style = Stroke(1.5f))
-    }
-    Box(Modifier.at(64, 97).size(240.dp, 274.dp), contentAlignment = Alignment.Center) {
-        Info(d, c, c.text, c.text, 204, Modifier.widthIn(max = 204.dp), size = 34, empty = "Rota yok")
-    }
-    Box(Modifier.at(304, 122).width(286.dp), contentAlignment = Alignment.TopCenter) { Speed(d, c, 120, FontWeight.Light, c.secondary, Modifier, below = true) }
-    Box(Modifier.at(304, 304).width(286.dp), contentAlignment = Alignment.TopCenter) { Gears(d, c.text, c.tertiary, 32.sp, 24, Modifier) }
-}

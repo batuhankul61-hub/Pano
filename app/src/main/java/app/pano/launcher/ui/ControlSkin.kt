@@ -4,11 +4,9 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -19,7 +17,6 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -89,20 +86,6 @@ internal fun controlSkin(): ControlSkin {
             card = RoundedCornerShape(28.dp), cardFill = Brush.verticalGradient(listOf(Color(0xFF17293D), Color(0xFF0B1826))), cardEdge = BorderStroke(1.5.dp, Color(0xFF3A5068)),
             cardIn = UpIn, cardOut = UpOut, textIn = SoftIn, textOut = SoftOut,
         )
-        VisualTheme.Panorama -> ControlSkin(
-            key = SlantShape, keyFill = TileBrush, keyEdge = BorderStroke(1.dp, c.hairline),
-            onFill = TileOnBrush, onEdge = BorderStroke(1.5.dp, accent), onInk = Color.White,
-            art = RoundedCornerShape(8.dp), artEdge = BorderStroke(1.5.dp, Color(0x994E9AE0)),
-            artEmpty = Brush.linearGradient(listOf(Color(0xFF1A4A78), Color(0xFF0A1424))),
-            play = SlantShape, playFill = TileOnBrush, playEdge = BorderStroke(2.dp, accent), playInk = Color.White,
-            source = SlantShape,
-            track = SlantShape, trackFill = Brush.horizontalGradient(listOf(Color(0xFF2F8DFF), accent)),
-            bar = Brush.verticalGradient(listOf(Color(0xFF060D19), Color(0xFF010204))), barItem = null,
-            barTop = glowLine(PanoramaLight, Color(0xFF1D3A5C)), divider = Color(0xFF274466),
-            card = RoundedCornerShape(8.dp), cardFill = Brush.linearGradient(listOf(Color(0xFF0D1D35), Color(0xFF060D1A))),
-            cardEdge = BorderStroke(1.5.dp, Brush.verticalGradient(listOf(Color(0xFF3E7AB4), Color(0xFF1D3049)))),
-            cardIn = SideIn, cardOut = SideOut, textIn = SideIn, textOut = SideOut,
-        )
         VisualTheme.HyperX -> ControlSkin(
             key = HyperKeyShape, keyFill = HyperKeyBrush, keyEdge = BorderStroke(2.dp, c.hairline),
             onFill = HyperRedBrush, onEdge = BorderStroke(2.dp, Color(0xFFFF3D55)), onInk = Color.White,
@@ -142,34 +125,6 @@ internal fun controlSkin(): ControlSkin {
             cardOut = fadeOut(tween(UfukMotionMs)) + shrinkHorizontally(tween(UfukMotionMs), Alignment.CenterHorizontally),
             textIn = SoftIn, textOut = SoftOut,
         )
-        VisualTheme.Titan -> ControlSkin(
-            key = RoundedCornerShape(4.dp), keyFill = SolidColor(c.raised), keyEdge = BorderStroke(1.dp, c.hairline),
-            onFill = TitanSelected, onEdge = BorderStroke(1.dp, accent), onInk = accent,
-            art = RoundedCornerShape(4.dp), artEdge = BorderStroke(1.dp, Color(0xFF5B6871)),
-            artEmpty = Brush.linearGradient(listOf(Color(0xFF3A4852), Color(0xFF1A2025))),
-            play = RoundedCornerShape(4.dp), playFill = SolidColor(accent), playEdge = null, playInk = Color(0xFF0B1A22),
-            source = RoundedCornerShape(4.dp),
-            track = RoundedCornerShape(1.dp), trackFill = SolidColor(accent),
-            bar = Brush.verticalGradient(listOf(Color(0xFF2B333A), Color(0xFF151A1E))), barItem = null,
-            // Hız cetvelindeki ölçüm çizgileri; her beşincisi uzun.
-            barTop = {
-                drawRect(Color(0xFF47535C), size = Size(size.width, 1.dp.toPx()))
-                val step = 20.dp.toPx()
-                var x = step
-                var i = 1
-                while (x < size.width) {
-                    val long = i % 5 == 0
-                    drawRect(if (long) accent.copy(alpha = 0.7f) else Color(0xFF5B6871), Offset(x, 0f), Size(1.5.dp.toPx(), (if (long) 8 else 4).dp.toPx()))
-                    x += step; i++
-                }
-            },
-            divider = Color(0xFF47535C),
-            card = RoundedCornerShape(4.dp), cardFill = Brush.verticalGradient(listOf(Color(0xFF2B333A), Color(0xFF1C2227))), cardEdge = BorderStroke(1.dp, Color(0xFF5B6871)),
-            cardIn = fadeIn(tween(UfukMotionMs / 2)) + expandVertically(tween(UfukMotionMs), Alignment.Bottom),
-            cardOut = fadeOut(tween(UfukMotionMs)) + shrinkVertically(tween(UfukMotionMs), Alignment.Bottom),
-            textIn = fadeIn(tween(UfukMotionMs / 2)) + slideInVertically(tween(UfukMotionMs)) { it / 4 },
-            textOut = fadeOut(tween(UfukMotionMs / 2)) + slideOutVertically(tween(UfukMotionMs)) { -it / 4 },
-        )
         VisualTheme.Cift -> ControlSkin(
             key = RoundedCornerShape(24.dp), keyFill = SolidColor(Color.White.copy(alpha = 0.10f)), keyEdge = null,
             onFill = SolidColor(Color.White.copy(alpha = 0.22f)), onEdge = null, onInk = Color.White,
@@ -198,8 +153,8 @@ internal fun controlSkin(): ControlSkin {
                 cardIn = UpIn, cardOut = UpOut, textIn = SoftIn, textOut = SoftOut,
             )
         }
-        // Renksiz temalar: yuvarlak, sade; önceki görünümleri.
-        VisualTheme.Ufuk, VisualTheme.CarPlay, VisualTheme.Classic -> {
+        // Renksiz tema: yuvarlak, sade; önceki görünümü.
+        VisualTheme.Ufuk -> {
             val edge = if (c.isDark) Color(0xFF3A3A3F) else Color(0xFFB8B8C0)
             val chip = SolidColor(c.text.copy(alpha = if (c.isDark) 0.12f else 0.07f))
             ControlSkin(

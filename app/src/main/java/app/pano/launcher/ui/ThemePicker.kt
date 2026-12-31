@@ -22,7 +22,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -62,20 +61,10 @@ import kotlinx.coroutines.launch
 private fun preview(theme: VisualTheme): Int = when (theme) {
     VisualTheme.Ufuk -> R.drawable.theme_ufuk
     VisualTheme.Horizon -> R.drawable.theme_horizon
-    VisualTheme.Panorama -> R.drawable.theme_panorama
     VisualTheme.HyperX -> R.drawable.theme_hyperx
     VisualTheme.Alloy -> R.drawable.theme_alloy
-    VisualTheme.Titan -> R.drawable.theme_titan
     VisualTheme.Cift -> R.drawable.theme_cift
     VisualTheme.Clear -> R.drawable.theme_clear
-    VisualTheme.CarPlay -> R.drawable.theme_carplay
-    VisualTheme.Classic -> R.drawable.theme_classic
-}
-
-/** Panoramik'in kartı: iki kenarı hafif eğik. */
-private val PanoramaCardShape = GenericShape { s, _ ->
-    val d = s.height * 0.12f
-    moveTo(d, 0f); lineTo(s.width, 0f); lineTo(s.width - d, s.height); lineTo(0f, s.height); close()
 }
 
 /** Kartların altındaki sabit satırlar: ad, durum/düğme, sayfa çizgileri, gündüz/gece, yazı boyutu. */
@@ -99,7 +88,6 @@ fun ThemePicker(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState(initialPage = style.look.ordinal) { themes.size }
     val shape: Shape = when {
-        c.panorama -> PanoramaCardShape
         c.hyper -> HyperPanelShape
         c.alloy -> AlloyPanelShape
         else -> corner(Corner.Tile, 28.dp)
@@ -178,7 +166,7 @@ fun ThemePicker(modifier: Modifier = Modifier) {
             }
 
             Row(Modifier.padding(top = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val dot: Shape = if (c.panorama || c.hyper) SlantShape else RoundedCornerShape(4.dp)
+                val dot: Shape = if (c.hyper) SlantShape else RoundedCornerShape(4.dp)
                 themes.forEachIndexed { i, _ ->
                     val on = i == pager.currentPage
                     Spacer(Modifier.width(if (on) 46.dp else 26.dp).height(8.dp).background(if (on) activeColor() else c.tertiary.copy(alpha = 0.45f), dot))
@@ -203,7 +191,7 @@ fun ThemePicker(modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Yazı boyutu", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
-                    Segmented(ThemeTextSize.entries.filter { it <= style.look.maxTextSize }.map { it.label }, style.textSize.ordinal, { i ->
+                    Segmented(ThemeTextSize.entries.map { it.label }, style.textSize.ordinal, { i ->
                         Settings.update { it.withTextSize(ThemeTextSize.entries[i]) }
                     }, Modifier.width(400.dp))
                 }

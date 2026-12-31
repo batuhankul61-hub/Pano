@@ -29,7 +29,7 @@ https://github.com/user-attachments/assets/915e452f-f112-4e1a-91be-9f0ee54c637c
 - **Pano Asistan** (isteğe bağlı): Gemini Live ile sesli asistan; kendi API anahtarınla çalışır.
 - **Kendini güncelleme**: Ayarlar › Güncelleme bu deponun son sürümünü bulur ve kurar.
 
-Klasik ve CarPlay tarzı iki düzen daha Ayarlar'dan seçilebilir.
+Altı tema Ayarlar'dan seçilebilir.
 
 ## Kurulum
 

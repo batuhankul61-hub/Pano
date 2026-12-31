@@ -19,7 +19,7 @@ class ClusterPackageTest {
     }
 
     @Test fun `tırnaklı ve uzun metin dosyayı bozmaz`() {
-        val o = JSONObject(ClusterPackage.json(7, "Titan", true, false, ClusterGuide(3, "350 m", 350, "\"A\"\n" + "ş".repeat(200)), "x".repeat(300), null))
+        val o = JSONObject(ClusterPackage.json(7, "Alloy", true, false, ClusterGuide(3, "350 m", 350, "\"A\"\n" + "ş".repeat(200)), "x".repeat(300), null))
         assertEquals(3, o.getJSONObject("yon").getInt("ok"))
         assertEquals(60, o.getJSONObject("yon").getString("yol").length)
         assertEquals(80, o.getJSONObject("muzik").getString("ad").length)
@@ -27,14 +27,14 @@ class ClusterPackageTest {
 
     /** Paketin tanıdığı adlar: Pano-gosterge/paket/tema/Durum.qml `temalar`. Yeni tema eklenince pakete de eklenmeli ya da `packageTheme` ile karşılığı verilmeli. */
     @Test fun `tema adları paketle aynı`() {
-        val paket = setOf("Ufuk", "Horizon", "Panorama", "HyperX", "Alloy", "Titan", "CarPlay", "Classic", "Clear", "Cift")
+        val paket = setOf("Ufuk", "Horizon", "HyperX", "Alloy", "Clear", "Cift")
         assertTrue(VisualTheme.entries.all { ClusterPackage.packageTheme(it) in paket })
     }
 
     @Test
     fun `pakete her temanin kendi adi gider`() {
         assertEquals("Clear", ClusterPackage.packageTheme(VisualTheme.Clear))
-        assertEquals("Titan", ClusterPackage.packageTheme(VisualTheme.Titan))
+        assertEquals("Cift", ClusterPackage.packageTheme(VisualTheme.Cift))
     }
 
     @Test fun `yazi boyutu yuzde olarak gider`() {
@@ -45,9 +45,9 @@ class ClusterPackageTest {
     }
 
     @Test fun `direksiyon menusunun secimi okunur`() {
-        assertEquals(ClusterPackage.Choice("17", "Titan"), ClusterPackage.parseChoice("""{"n":"17","tema":"Titan"}"""))
+        assertEquals(ClusterPackage.Choice("17", "Alloy"), ClusterPackage.parseChoice("""{"n":"17","tema":"Alloy"}"""))
         assertEquals("BYD", ClusterPackage.parseChoice("""{"n":"18","tema":"BYD"}""")?.theme)
-        for (bad in listOf("", "{", """{"n":"17","te""", """{"tema":"Titan"}""", """{"n":"17","tema":"Yok"}""", "x".repeat(300)))
+        for (bad in listOf("", "{", """{"n":"17","te""", """{"tema":"Alloy"}""", """{"n":"17","tema":"Yok"}""", "x".repeat(300)))
             assertEquals(bad, null, ClusterPackage.parseChoice(bad))
     }
 }

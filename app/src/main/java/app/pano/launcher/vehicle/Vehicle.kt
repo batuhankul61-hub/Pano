@@ -9,33 +9,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Eski, sabit araç bilgisi. Gerçek veri artık [VehicleHub.state]'ten geliyor; bu sınıf
- * yalnızca henüz hub'a bağlanmamış CarPlay düzeni için duruyor (hep örnek değer,
- * `isPreview = true`). CarPlay bağlandığında silinebilir.
- */
-data class VehicleInfo(
-    val name: String,
-    val rangeKm: Int,
-    val batteryPercent: Int,
-    val locked: Boolean,
-    val consumptionKwh100: Float,
-    val isPreview: Boolean,
-)
-
-object VehicleSource {
-    fun current(): VehicleInfo = VehicleHub.PREVIEW.let {
-        VehicleInfo(
-            name = it.name,
-            rangeKm = it.rangeKm ?: 0,
-            batteryPercent = it.batteryPercent ?: 0,
-            locked = it.locked ?: true,
-            consumptionKwh100 = it.consumptionKwh100 ?: 0f,
-            isPreview = true,
-        )
-    }
-}
-
-/**
  * Klima ayarları. BYD araçta [BydClimate] bunları araçla iki yönlü eşler ([linked] = true);
  * başka cihazlarda yalnızca ekranda tutulur.
  */

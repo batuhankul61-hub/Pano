@@ -11,23 +11,8 @@ import android.os.Looper
 import android.view.ViewGroup
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,23 +20,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import app.pano.launcher.Launch
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.MapContrast
 import app.pano.launcher.settings.MapNightStyle
@@ -60,10 +38,7 @@ import app.pano.launcher.settings.RouteColor
 import app.pano.launcher.settings.Settings
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.SymbolLayer
-import app.pano.launcher.ui.theme.linkColor
-import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
-import app.pano.launcher.ui.theme.TitanPano
 import androidx.compose.runtime.collectAsState
 import app.pano.launcher.navigation.NavPhase
 import app.pano.launcher.navigation.PanoNav
@@ -101,75 +76,6 @@ private val FALLBACK = LatLng(41.0082, 28.9784)
 internal fun hasLocationPermission(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-@Composable
-fun MapCard(modifier: Modifier) {
-    val context = LocalContext.current
-    val colors = LocalPano.current
-    var locationGranted by remember { mutableStateOf(hasLocationPermission(context)) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        locationGranted = hasLocationPermission(context)
-    }
-
-    Box(
-        modifier.surface(RoundedCornerShape(30.dp), if (colors.isDark) Color(0xFF16181C) else Color(0xFFE8E8ED), colors.isDark, colors.hairline),
-    ) {
-        LiveMap(Modifier.fillMaxSize(), dark = colors.isDark, showLocation = locationGranted)
-
-        // Harita kartı sadece önizleme; dokununca tam navigasyon uygulaması açılır.
-        // Navigasyon uygulaması kartın kendisinden büyüyerek açılır.
-        val mapSrc = rememberLaunchSource()
-        Box(Modifier.fillMaxSize().launchSource(mapSrc).clickable(role = Role.Button) { Launch.maps(context, mapSrc.anchor()) })
-
-        // OpenStreetMap lisansı gereği harita verisinin kaynağı görünür olmalı.
-        Text(
-            "© OpenFreeMap © OpenMapTiles © OpenStreetMap",
-            color = colors.secondary, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
-        )
-
-        if (!locationGranted) {
-            Row(
-                Modifier.align(Alignment.TopEnd).padding(16.dp).height(44.dp).clip(RoundedCornerShape(22.dp))
-                    .background(colors.glass)
-                    .clickable(role = Role.Button) {
-                        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                    }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(PanoIcons.Location, contentDescription = null, tint = linkColor(), modifier = Modifier.size(20.dp))
-                Text("Konumumu göster", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth().height(76.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.glass)
-                .padding(start = 14.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.raised), contentAlignment = Alignment.Center) {
-                Icon(PanoIcons.Navigation, contentDescription = null, tint = colors.text, modifier = Modifier.size(24.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text("Navigasyon", color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (locationGranted) "Rota için dokun" else "Konum izni verilmedi",
-                    color = colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                )
-            }
-            Box(
-                Modifier.height(52.dp).clip(RoundedCornerShape(26.dp)).background(colors.text)
-                    .clickable(role = Role.Button) { Launch.maps(context, mapSrc.anchor()) }.padding(horizontal = 28.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Başla", color = colors.inverseText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
 
 /**
  * Uygulama boyunca yaşayan tek harita. Eskiden ana ekrandan her çıkışta harita yok edilip dönüşte
@@ -333,7 +239,7 @@ internal fun LiveMap(
     showLocation: Boolean,
     bottomInset: Float = 0.33f,
     endInset: Float = 0f,
-    /** Kaydırma ve sıkıştırarak yakınlaştırma. Kapalıyken harita yalnızca gösterir (Klasik, CarPlay). */
+    /** Kaydırma ve sıkıştırarak yakınlaştırma. Kapalıyken harita yalnızca gösterir. */
     interactive: Boolean = false,
     /** Eğik, gidiş yönüne dönük, 3B binalı zemin haritası (Gece Ufku). */
     horizon: Boolean = false,
@@ -341,7 +247,7 @@ internal fun LiveMap(
     startInset: Float = 0f,
     /** Araç okunun boyu (1 = varsayılan). Sürücü göstergesinde ok küçük ekranda fazla büyük kalıyordu. */
     puckScale: Float = 1f,
-    /** Kendi gece şehri olmayan temalarda da gece şehri (Titan'ın nötr çelik grisi) çiz: göstergede düz koyu stil seçilmiyor. */
+    /** Kendi gece şehri olmayan temalarda da gece şehri (nötr çelik grisi) çiz: göstergede düz koyu stil seçilmiyor. */
     cityFallback: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -362,19 +268,17 @@ internal fun LiveMap(
     // Temanın harita zemini yalnızca sade stillerde; Renkli/Parlak/Lacivert seçildiyse kendi rengi kalır.
     val pano = LocalPano.current
     val plain = ownMap || if (dark) settings.mapNight == MapNightStyle.Dark else settings.map == MapStyle.Clean
-    val land = (pano.map ?: TitanPano.map.takeIf { cityFallback })?.takeIf { plain }
+    val land = (pano.map ?: CityFallbackLand.takeIf { cityFallback })?.takeIf { plain }
     val water = land?.let { lerp(it, pano.accent ?: it, 0.22f) }
     // Gece Ufku paleti dikeyde de aynı gece şehri renklerini kullanır; ufka uzanan kamera yalnız yatayda.
     val night = when {
         !dark -> null
         pano.horizon -> HorizonCity
-        pano.panorama -> PanoramaCity
         pano.hyper -> HyperCity
         pano.alloy -> AlloyCity
-        pano.titan -> TitanCity
         pano.dawn -> DawnCity
         pano.clear && land != null -> ClearCity
-        cityFallback -> TitanCity
+        cityFallback -> SteelCity
         else -> null
     }
     val look = MapLook(
@@ -591,14 +495,6 @@ private val HorizonCity = CityPalette(
     building = "#152C44", buildingOpacity = 0.8f, sideLight = false, route = "#FFB47A", routeGlow = "#7A4A26",
 )
 
-/** Panoramik: neredeyse siyah zeminde lacivert yollar, açık mavi çatılı bloklar, parlak mavi rota. */
-private val PanoramaCity = CityPalette(
-    casing = "#081226", motorway = "#2C5C9C", major = "#1D3F70", minor = "#142B4C", path = "#0C1A30", rail = "#0F2038",
-    waterway = "#0B2546", water = "#08203F", park = "#07172A", label = "#8FA9C8", labelHalo = "#050B16",
-    building = "#203C68", buildingOpacity = 0.94f, sideLight = true, route = "#4DB8FF", routeGlow = "#1456E0",
-    arrow = app.pano.launcher.R.drawable.ic_panorama_arrow,
-)
-
 /** HyperX: renksiz antrasit bloklar ve gri yollar; su da nötr (kırmızıyla karışınca kahverengi oluyordu), tek renk kırmızı rota. */
 private val HyperCity = CityPalette(
     casing = "#0D0E12", motorway = "#5A5D69", major = "#424550", minor = "#2A2C34", path = "#191A20", rail = "#1C1D23",
@@ -615,12 +511,12 @@ private val AlloyCity = CityPalette(
     arrow = app.pano.launcher.R.drawable.ic_alloy_arrow,
 )
 
-/** Titan: açık çelik grisi bloklar ve yollar, buz mavisi rota. */
-private val TitanCity = CityPalette(
+/** Kendi gece şehri olmayan temalar için: açık çelik grisi bloklar ve yollar, buz mavisi rota. */
+private val SteelCity = CityPalette(
     casing = "#141A1E", motorway = "#8C9BA5", major = "#667580", minor = "#3F4A52", path = "#252D32", rail = "#2A3237",
     waterway = "#1F333E", water = "#1B2E38", park = "#1A2222", label = "#BBC7CF", labelHalo = "#12171B",
     building = "#4A565E", buildingOpacity = 0.9f, sideLight = true, route = "#A5E1FF", routeGlow = "#2F7EA6",
-    arrow = app.pano.launcher.R.drawable.ic_titan_arrow,
+    arrow = app.pano.launcher.R.drawable.ic_steel_arrow,
 )
 
 /** Şafak: lacivert zeminde mavi-gri yollar, açık mavi rota. */
@@ -628,7 +524,7 @@ private val DawnCity = CityPalette(
     casing = "#0A1026", motorway = "#7C93DC", major = "#5468AC", minor = "#34437A", path = "#1A2348", rail = "#1E2850",
     waterway = "#12295C", water = "#0F2350", park = "#0C1C30", label = "#B4C1E8", labelHalo = "#070B1E",
     building = "#1C2750", buildingOpacity = 0.85f, sideLight = true, route = "#8FB4FF", routeGlow = "#2F5BD0",
-    arrow = app.pano.launcher.R.drawable.ic_titan_arrow,
+    arrow = app.pano.launcher.R.drawable.ic_steel_arrow,
 )
 
 /** Sade: siyah zeminde gri yollar, koyu lacivert su, beyaz rota. */
@@ -933,3 +829,6 @@ private fun startLocationUpdates(context: Context, onLocation: (Location) -> Uni
     }
     return { manager.removeUpdates(listener) }
 }
+
+/** Kendi gece şehri olmayan yerde kullanılan yedek haritanın kara rengi. */
+private val CityFallbackLand = Color(0xFF171C20)

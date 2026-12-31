@@ -23,21 +23,11 @@ object SystemBars {
     fun canApplyGlobal(context: Context): Boolean =
         context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
-    /** Çubuklar şu an tüm uygulamalarda gizli mi (sağ panel penceresinin yeri buna göre). */
+    /** Çubuklar şu an tüm uygulamalarda gizli mi. */
     fun hiddenEverywhere(context: Context): Boolean =
         Settings.Global.getString(context.contentResolver, KEY) == IMMERSIVE_ALL
 
     fun applyGlobal(context: Context, hide: Boolean) {
-        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
-        if (id != 0) SidePanel.statusBarHeight = context.resources.getDimensionPixelSize(id)
-        try {
-            applyGlobalInner(context, hide)
-        } finally {
-            SidePanel.barsHiddenEverywhere = hiddenEverywhere(context)
-        }
-    }
-
-    private fun applyGlobalInner(context: Context, hide: Boolean) {
         if (!canApplyGlobal(context)) return
         val cr = context.contentResolver
         val now = Settings.Global.getString(cr, KEY)

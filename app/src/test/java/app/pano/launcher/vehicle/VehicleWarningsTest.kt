@@ -1,7 +1,6 @@
 package app.pano.launcher.vehicle
 
 import app.pano.launcher.cluster.ClusterData
-import app.pano.launcher.ui.driveStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,13 +23,6 @@ class VehicleWarningsTest {
         assertEquals(VehicleWarning("2 lastikte uyarı", false), tyreWarning(TyreAlerts(frontLeft = low, frontRight = low)))
         assertEquals(VehicleWarning("2 lastikte uyarı", true), tyreWarning(TyreAlerts(frontLeft = low, rearRight = low.copy(severe = true))))
         assertEquals("Lastik sensörü arızası", tyreWarning(TyreAlerts(systemFault = true))?.label)
-    }
-
-    @Test fun `bilinmeyen vites park sayılmaz`() {
-        assertEquals("VİTES —", driveStatus(null, driving = false))
-        assertEquals("SÜRÜŞ", driveStatus(null, driving = true))
-        assertEquals("PARK", driveStatus(Gear.P, driving = false))
-        assertEquals("GERİ", driveStatus(Gear.R, driving = true))
     }
 
     @Test fun `göstergede sınır aşımı yalnızca ikisi de bilinince`() {

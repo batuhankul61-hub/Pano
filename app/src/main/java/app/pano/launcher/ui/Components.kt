@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pano.launcher.settings.LocalStyle
@@ -58,8 +57,8 @@ val LocalPortrait = staticCompositionLocalOf { false }
  *
  * `portraitAware` açıksa ve alan dikeyse (boy > en) tuval tersine döner (900×1600): araçta ekran
  * döndürülünce yatay tasarım ekranın üst şeridine küçülmesin (720 px enle ölçek 0,45'e düşüyordu),
- * ölçüler yine aynı birimde kalsın. İçerik [LocalPortrait] ile bunu öğrenir. Kapalıysa (klasik,
- * CarPlay) her zaman yatay tuval çizilir ve [LocalPortrait] `false` olur.
+ * ölçüler yine aynı birimde kalsın. İçerik [LocalPortrait] ile bunu öğrenir. Kapalıysa
+ * her zaman yatay tuval çizilir ve [LocalPortrait] `false` olur.
  */
 @Composable
 fun DesignCanvas(
@@ -115,12 +114,6 @@ fun CardLabel(icon: ImageVector?, text: String, modifier: Modifier = Modifier, c
             modifier = Modifier.padding(start = if (icon != null) 8.dp else 0.dp),
         )
     }
-}
-
-/** Büyük, ince rakamlar (Tesla/Apple tarzı). */
-@Composable
-fun BigNumber(text: String, size: TextUnit = 56.sp, color: Color = LocalPano.current.text, weight: FontWeight = FontWeight.Normal) {
-    Text(text, color = color, fontSize = size, fontWeight = weight, letterSpacing = (-size.value * 0.035f).sp, lineHeight = size)
 }
 
 /** Dock ikonu: etkin olan yumuşak bir kapsülle öne çıkar. */

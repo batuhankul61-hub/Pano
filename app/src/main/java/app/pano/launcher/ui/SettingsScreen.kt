@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -33,9 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -70,7 +66,6 @@ import app.pano.launcher.settings.MapStyle
 import app.pano.launcher.settings.MapTextSize
 import app.pano.launcher.settings.RouteColor
 import app.pano.launcher.settings.Settings
-import app.pano.launcher.settings.VisualTheme
 import app.pano.launcher.ui.theme.Corner
 import app.pano.launcher.ui.theme.corner
 import app.pano.launcher.ui.theme.Accent
@@ -90,7 +85,7 @@ private enum class SettingsSection(val title: String, val icon: ImageVector) {
 }
 
 /**
- * Solda bölüm listesi, sağda seçili bölümün ayarları. Geniş ve basık alanda (Panoramik'in kartı, Klasik)
+ * Solda bölüm listesi, sağda seçili bölümün ayarları. Geniş ve basık alanda
  * başlık listenin üstünde durur ki sağdaki alan kartın boyunu tam kullansın; dar alanda en üstte.
  */
 @Composable
@@ -142,14 +137,9 @@ fun SettingsScreen(onBack: () -> Unit) {
 /** HyperX'te seçili tuş: beyaz yazı okunsun diye temanın kırmızısından koyu. */
 private val HyperSelectedBrush = Brush.verticalGradient(listOf(Color(0xFFD3152F), Color(0xFFA30D20)))
 
-/** Panoramik'te seçili satır: sağ kenarı eğik. */
-private val PanoramaRowShape = GenericShape { s, _ ->
-    moveTo(0f, 0f); lineTo(s.width, 0f); lineTo(s.width - s.height * 0.28f, s.height); lineTo(0f, s.height); close()
-}
-
 /**
- * Bölüm listesi temanın şekil diliyle çizilir: Panoramik'te solu ışıklı eğik satır, HyperX'te klavye
- * tuşu, Kızıl Alaşım'da pahlı levha, Titan'da çizgili satır, diğerlerinde yumuşak köşeli kart. Satırlar alana yayılır (en az 60 birim).
+ * Bölüm listesi temanın şekil diliyle çizilir: HyperX'te klavye
+ * tuşu, Kızıl Alaşım'da pahlı levha, diğerlerinde yumuşak köşeli kart. Satırlar alana yayılır (en az 60 birim).
  */
 @Composable
 private fun SectionList(selected: SettingsSection, onSelect: (SettingsSection) -> Unit, modifier: Modifier) {
@@ -166,12 +156,6 @@ private fun SectionList(selected: SettingsSection, onSelect: (SettingsSection) -
                         .border(2.dp, if (on) HyperRed else c.hairline, HyperKeyShape)
                     c.alloy -> Modifier.clip(AlloyKeyShape).background(if (on) AlloyKeyOnBrush else AlloyKeyBrush)
                         .border(1.5.dp, if (on) Gold else c.hairline, AlloyKeyShape)
-                    c.titan -> if (on) {
-                        Modifier.background(TitanSelected).drawBehind { drawRect(c.accent ?: c.text, size = Size(4.dp.toPx(), size.height)) }
-                    } else Modifier.drawBehind { drawRect(c.hairline, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
-                    c.panorama -> if (on) {
-                        Modifier.clip(PanoramaRowShape).background(TileOnBrush).drawBehind { drawRect(c.accent ?: c.text, size = Size(5.dp.toPx(), size.height)) }
-                    } else Modifier.clip(PanoramaRowShape)
                     else -> {
                         val shape = corner(Corner.Control, 20.dp)
                         if (on) Modifier.surface(shape, c.raised, c.isDark, c.hairline, elevation = 8.dp) else Modifier.clip(shape)
@@ -281,9 +265,7 @@ private fun CarSection() {
     Group("Sürüş güvenliği") {
         SwitchRowSetting(
             "Sürüşte kısıtla",
-            // Klasik yerleşimde kilit ekranı yok; yalnızca asistanın yaptıkları kısıtlanır.
-            if (style.look == VisualTheme.Classic) "Klasik temada ekranı kilitlemez"
-            else "Araç hareket ederken Uygulamalar, Ayarlar ve videoyu kilitler",
+            "Araç hareket ederken Uygulamalar, Ayarlar ve videoyu kilitler",
             style.drivingLock,
         ) { on -> Settings.update { it.copy(drivingLock = on) } }
     }

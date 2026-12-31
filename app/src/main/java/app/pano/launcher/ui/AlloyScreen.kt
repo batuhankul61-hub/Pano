@@ -60,7 +60,6 @@ import app.pano.launcher.navigation.PanoNav
 import app.pano.launcher.ui.theme.Accent
 import app.pano.launcher.ui.theme.LocalPano
 import app.pano.launcher.ui.theme.activeColor
-import app.pano.launcher.vehicle.Gear
 import app.pano.launcher.vehicle.VehicleHub
 import app.pano.launcher.vehicle.VehicleState
 

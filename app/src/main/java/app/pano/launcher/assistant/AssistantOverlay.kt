@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import app.pano.launcher.settings.LayoutStyle
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.VisualTheme
 import app.pano.launcher.ui.DesignCanvas
@@ -96,7 +95,7 @@ fun AssistantOverlay() {
     if (visible) last[0] = live
     val skin = assistantSkin()
     val style = LocalStyle.current
-    DesignCanvas(portraitAware = style.layout == LayoutStyle.Ufuk) {
+    DesignCanvas(portraitAware = true) {
         val portrait = LocalPortrait.current
         val bottom = when {
             style.look == VisualTheme.Clear -> ClearBarHeight + 16.dp

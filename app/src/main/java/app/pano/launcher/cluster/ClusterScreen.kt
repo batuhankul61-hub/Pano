@@ -83,7 +83,7 @@ private const val SAFE_BOTTOM = 372
  */
 @Composable
 fun ClusterScreen(grid: Boolean = false, liveSpeed: Boolean = false, sampleSpeed: Int? = null, sampleLimit: Int? = null, previewPackage: Boolean = false) {
-    // Gösterge her zaman gece görünümünde: gündüz hâli olan temalarda (Ufuk, CarPlay, Klasik) BYD'nin koyu katmanları
+    // Gösterge her zaman gece görünümünde: gündüz hâli olan temalarda (Ufuk, Sade) BYD'nin koyu katmanları
     // açık zeminde yamalı duruyordu.
     val colors = LocalPano.current.let { if (it.isDark) it else DarkPano }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {

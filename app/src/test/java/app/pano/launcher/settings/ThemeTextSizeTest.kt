@@ -21,11 +21,6 @@ class ThemeTextSizeTest {
     }
 
     @Test
-    fun `dar kartli temada en buyuk boy sinirlanir`() {
-        assertEquals(ThemeTextSize.Large, StyleSettings(look = VisualTheme.CarPlay).withTextSize(ThemeTextSize.Huge).textSize)
-    }
-
-    @Test
     fun `kucuk yazi buyur buyuk rakam buyumez`() {
         assertEquals(1.3f, taperedTextScale(1.3f, 18f), 0.001f)
         assertEquals(1.15f, taperedTextScale(1.3f, 48f), 0.001f)

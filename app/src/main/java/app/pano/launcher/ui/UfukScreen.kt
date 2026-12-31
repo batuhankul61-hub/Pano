@@ -120,7 +120,7 @@ import java.util.Date
 import java.util.Locale
 
 /*
- * Ufuk: haritayı tuval yapan düzen ("Ufuk", "Gece Ufku", "Panoramik", "HyperX", "Kızıl Alaşım" ve "Titan" temaları).
+ * Ufuk: haritayı tuval yapan düzen; bütün temalar bunun üstüne çizilir.
  *
  * İlkeler:
  *  - Ekranın çoğu harita. Araç ve sürüş bilgisi solda dar bir sütunda.
@@ -131,7 +131,6 @@ import java.util.Locale
  *  - Verisi olmayan kart çizilmez; "Önizleme" tek yerde, araç sütununun başında yazar.
  *  - Tek renk: renk yalnızca durum anlatır (etkin vites, uyarı, sıcak/soğuk).
  *  - Sürüşte okunacak metin en az 18 sp, dokunma alanları en az 72 dp.
- * Klasik ve CarPlay düzenlerine dokunmaz.
  */
 
 private val trLocale: Locale = Locale.forLanguageTag("tr-TR")
@@ -240,22 +239,17 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     val navActive = navSession?.let { it.phase != NavPhase.Preview && it.route != null } == true
                     // Gece Ufku'nda araç sütunu yok (kartlar gökyüzündeki hızın yanından açılır); genişlik sabit.
                     val horizon = colors.horizon && !portrait
-                    // Panoramik: bilgi üst şeritte, araç sütununun yerinde dar bir ray var.
-                    val panorama = colors.panorama
                     // HyperX: harita tüm alanın altında; sol bölme ve yarık onun üstünde. Rota önizlenirken sol bölme çekilir.
                     val hyper = colors.hyper
                     val alloy = colors.alloy
-                    val titan = colors.titan
                     val clear = colors.clear
-                    val compact = (driving || navActive) && !horizon && !panorama && !hyper && !alloy && !titan && !clear && !colors.dawn
+                    val compact = (driving || navActive) && !horizon && !hyper && !alloy && !clear && !colors.dawn
                     val carColumn by animateDpAsState(
                         if (compact) CarColumnCompactWidth else CarColumnWidth, tween(UfukMotionMs * 2), label = "araç-sütunu",
                     )
                     val columnWidth = when {
-                        panorama -> PanoramaRailWidth
                         hyper -> if (navNarrow) 0.dp else HyperColumnWidth
                         alloy -> 0.dp
-                        titan -> TitanColumnWidth
                         clear -> ClearColumnWidth
                         colors.dawn -> if (navNarrow) 0.dp else DawnColumnWidth
                         else -> carColumn
@@ -264,25 +258,18 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     val density = LocalDensity.current
                     var headerHeight by remember { mutableStateOf(0.dp) }
                     val mapTop = when {
-                        panorama -> panoramaStripHeight(portrait)
                         hyper -> HyperTopHeight
                         alloy -> AlloyTopHeight
-                        titan -> if (portrait) TitanHeaderHeight else 0.dp
                         colors.dawn -> if (portrait && !navNarrow) DawnHeaderHeight else 0.dp
                         portrait -> headerHeight
                         else -> 0.dp
                     }
                     androidx.compose.runtime.SideEffect {
-                        UfukBannerArea.start = if (portrait) 24.dp else if (panorama) PanoramaBannerStart else if (hyper) HyperBannerStart else columnWidth + 24.dp
-                        if (hyper || alloy || titan || clear) UfukBannerArea.end = 24.dp
+                        UfukBannerArea.start = if (portrait) 24.dp else if (hyper) HyperBannerStart else columnWidth + 24.dp
+                        if (hyper || alloy || clear) UfukBannerArea.end = 24.dp
                         UfukBannerArea.top = mapTop
                     }
-                    if (panorama) {
-                        PanoramaHome(
-                            volume, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
-                            bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
-                        )
-                    } else if (hyper) {
+                    if (hyper) {
                         HyperHome(
                             volume, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
                             bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
@@ -290,11 +277,6 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     } else if (alloy) {
                         AlloyHome(
                             cardOpen = panel != null, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
-                            bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
-                        )
-                    } else if (titan) {
-                        TitanHome(
-                            endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
                             bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
                         )
                     } else if (colors.dawn) {
@@ -345,9 +327,7 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     // OpenStreetMap atfı açıkta kalır.
                     VolumeHud(volume, Modifier.align(Alignment.BottomEnd).padding(end = 112.dp, bottom = 40.dp))
                 }
-                if (colors.panorama && !portrait) {
-                    PanoramaBar(climate, screen, panel, ufukDrivingLocked(), onNavigate, ::closePanel, Modifier.fillMaxWidth().height(BarHeight))
-                } else if (colors.hyper) {
+                if (colors.hyper) {
                     HyperBar(
                         climate, screen, panel, volume, ufukDrivingLocked(), onNavigate,
                         Modifier.fillMaxWidth().height(if (portrait) HyperPortraitBarHeight else HyperBarHeight),
@@ -1008,11 +988,6 @@ private fun BoxScope.PanelHost(
         modifier = Modifier.matchParentSize(),
     ) {
         val p = shown ?: return@AnimatedVisibility
-        if (c.panorama && !portrait && p == UfukPanel.Climate) {
-            // Panoramik'in kendi klima ekranı: kart değil, şerit ile alt çubuk arasındaki alanın tamamı.
-            PanoramaClimate(climate, Modifier.fillMaxSize().padding(start = columnWidth, top = mapTop))
-            return@AnimatedVisibility
-        }
         if (c.hyper && !portrait && p == UfukPanel.Climate) {
             // HyperX'in kendi klima ekranı: üst bar ile alt çubuk arasının tamamı, yarık yerinde kalır.
             HyperClimate(climate, Modifier.fillMaxSize())
@@ -1294,7 +1269,7 @@ private fun BarApp(
     val c = LocalPano.current
     val compact = skin != null
     // Gece Ufku: dolu kutu yok, etkin ikon ışıkla ve altındaki ufuk çizgisiyle belli olur.
-    val filled = active && !c.horizon && !c.panorama
+    val filled = active && !c.horizon
     val fg = when {
         skin != null && active -> skin.onInk
         filled -> onActiveColor()

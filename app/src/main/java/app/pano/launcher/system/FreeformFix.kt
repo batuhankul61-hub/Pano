@@ -14,8 +14,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 /**
  * Tam ekran açılması istenen uygulama küçük pencerede (freeform) gelirse onu büyütür.
  *
- * Android 10 bir görevin pencere modunu görev yaşadıkça korur: sağ panelde (CarPlay düzeni) bir
- * kez küçük pencere olarak açılan uygulama, sonra tam ekran istense de (ör. Ufuk düzeninde) yine
+ * Android 10 bir görevin pencere modunu görev yaşadıkça korur: bir kez küçük pencere
+ * olarak açılan uygulama (eski sürümdeki sağ panel gibi), sonra tam ekran istense de yine
  * küçük pencerede, son kaldığı yerde gelir. Var olan göreve ne tam ekran isteği ne yeni sınırlar
  * ne de FLAG_ACTIVITY_CLEAR_TASK / MULTIPLE_TASK uygulanıyor (emülatörde denendi); uygulamalar
  * başka bir görevin modunu değiştiremez. Tek yol pencere çubuğundaki "büyüt" düğmesi: Pano'nun

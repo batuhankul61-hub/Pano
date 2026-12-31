@@ -187,7 +187,7 @@ object VehicleHub {
     /** Sürüş sayılacak en düşük hız (km/s). */
     private const val DRIVING_KMH = 5
 
-    /** BYD yokken gösterilen örnek değerler (eski `VehicleSource`). */
+    /** BYD yokken gösterilen örnek değerler. */
     val PREVIEW = VehicleState(
         isPreview = true,
         batteryPercent = 78,

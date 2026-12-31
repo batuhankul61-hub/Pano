@@ -20,7 +20,6 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.pano.launcher.MainActivity
 import app.pano.launcher.Screen
-import app.pano.launcher.settings.LayoutStyle
 import app.pano.launcher.settings.Settings as PanoSettings
 import app.pano.launcher.ui.OverlayBarHeight
 import app.pano.launcher.ui.UfukOverlayBar
@@ -76,7 +75,7 @@ object BarOverlay {
 
     fun wanted(context: Context): Boolean {
         val s = PanoSettings.state.value
-        return s.hideSystemBar && s.layout == LayoutStyle.Ufuk && Settings.canDrawOverlays(context)
+        return s.hideSystemBar && Settings.canDrawOverlays(context)
     }
 
     @SuppressLint("ClickableViewAccessibility")

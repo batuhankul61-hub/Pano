@@ -63,7 +63,7 @@ private class KeySkin(val shape: Shape, val fill: Brush, val edge: BorderStroke?
 @Composable
 private fun keySkin(skin: ControlSkin): KeySkin {
     // Yuvarlak düğmeli temalarda hap yerine yumuşak köşe: harfler yan yana daha düzenli duruyor.
-    val round = LocalStyle.current.look in setOf(VisualTheme.Ufuk, VisualTheme.CarPlay, VisualTheme.Classic, VisualTheme.Clear, VisualTheme.Cift, VisualTheme.Horizon)
+    val round = LocalStyle.current.look in setOf(VisualTheme.Ufuk, VisualTheme.Clear, VisualTheme.Cift, VisualTheme.Horizon)
     val chip = skin.playFill == skin.keyFill
     return KeySkin(
         if (round) RoundedCornerShape(14.dp) else skin.key, skin.keyFill, skin.keyEdge,

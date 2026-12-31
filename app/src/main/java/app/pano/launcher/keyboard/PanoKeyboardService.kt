@@ -15,7 +15,6 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.pano.launcher.settings.Settings
 import app.pano.launcher.system.BarOverlay
 import app.pano.launcher.system.OverlayOwner
-import app.pano.launcher.system.SidePanel
 import app.pano.launcher.system.SystemBars
 import app.pano.launcher.ui.theme.PanoTheme
 
@@ -89,10 +88,9 @@ class PanoKeyboardService : InputMethodService() {
 
     /**
      * Android 10, sistem çubuğu gizliyken de klavyeye onun payını bildirir; gizli olup olmadığı buradan anlaşılır.
-     * Sağ panelde pencere açıkken Android çubukları zorla gösterir.
      */
     private fun isBarHidden(pkg: String?): Boolean =
-        SidePanel.current == null && (SystemBars.hiddenEverywhere(this) || pkg == packageName && Settings.state.value.hideSystemBar)
+        SystemBars.hiddenEverywhere(this) || pkg == packageName && Settings.state.value.hideSystemBar
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)

@@ -39,7 +39,6 @@ import app.pano.launcher.phone.CallHub
 import app.pano.launcher.phone.CallInfo
 import app.pano.launcher.phone.CallPhase
 import app.pano.launcher.phone.CallScreenText
-import app.pano.launcher.settings.LayoutStyle
 import app.pano.launcher.settings.Settings as PanoSettings
 import app.pano.launcher.ui.CallCard
 import app.pano.launcher.ui.CallCardWidth
@@ -146,7 +145,7 @@ object CallOverlay {
         CallHub.screenAction = { action -> pressOnScreen(action) }
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { sc ->
             sc.launch {
-                combine(CallHub.state, ForegroundApp.pkg, snapshotFlow { PanoSettings.state.value.layout }) { c, _, _ -> c }.collect { c ->
+                combine(CallHub.state, ForegroundApp.pkg) { c, _ -> c }.collect { c ->
                     val wasLive = call.value.let { it != null && it.phase != CallPhase.Ended }
                     call.value = c
                     val isLive = live()
@@ -410,8 +409,7 @@ object CallOverlay {
     private fun evaluate() {
         val s = service ?: return
         val c = call.value
-        val ufuk = PanoSettings.state.value.layout == LayoutStyle.Ufuk
-        val panoFront = ForegroundApp.pkg.value == s.packageName && ufuk
+        val panoFront = ForegroundApp.pkg.value == s.packageName
         // BYD kartı henüz bulunmadıysa duracağı yer örtülür: BYD kartı bir an görünmez, Pano kartı da
         // sonradan yer değiştirmez. Arama bitince "Arama bitti" aynı yerde kısa kartla yazılır.
         val ended = c?.phase == CallPhase.Ended
