@@ -1,5 +1,9 @@
 package app.pano.launcher.ui
 
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.ScrollState
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -827,7 +831,7 @@ internal fun NowPlayingScreen(modifier: Modifier) {
  * o kaynak kaldığı yerden çalar, diğeri durur ([MediaHub.switchTo]). Kapalı uygulama açılıp çalınır.
  */
 @Composable
-internal fun SourceButtons(modifier: Modifier, align: Alignment = Alignment.Center) {
+internal fun SourceButtons(modifier: Modifier, align: Alignment = Alignment.Center, dense: Boolean = false) {
     val c = glass()
     val skin = controlSkin()
     val context = LocalContext.current
@@ -837,22 +841,32 @@ internal fun SourceButtons(modifier: Modifier, align: Alignment = Alignment.Cent
     if (sources.isEmpty()) return
     // Çok kaynak olunca (son uygulamalar + Medya + Radyo) taşmasın diye yatay kaydırılır; azsa ortalanır.
     Box(modifier, contentAlignment = align) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val scroll = rememberScrollState()
+        Row(Modifier.scrollFade(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             sources.forEach { s ->
                 val on = s.current
                 Row(
                     Modifier.height(64.dp).clip(skin.source).background(if (on) skin.onFill else skin.keyFill)
                         .then((if (on) skin.onEdge else skin.keyEdge)?.let { Modifier.border(it, skin.source) } ?: Modifier)
                         .clickable(role = Role.Button, onClickLabel = "${s.label} çal") { MediaHub.switchTo(context, s) }
-                        .padding(horizontal = 26.dp),
+                        .padding(horizontal = if (dense) 24.dp else 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val fg = if (on) skin.onInk else c.text
-                    Icon(if (s.radio) PanoIcons.Radio else PanoIcons.Music, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
-                    Text(s.label, color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+                    // Dar satırda her düğmede aynı olan nota simgesi çizilmez: adlar sığar, kesilmez.
+                    if (!dense || s.radio) Icon(if (s.radio) PanoIcons.Radio else PanoIcons.Music, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
+                    Text(s.label, color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = if (!dense || s.radio) 10.dp else 0.dp))
                 }
             }
         }
     }
+}
+
+/** Yana kayan satırın devamı olan kenarı solar: düğme bıçak gibi kesilmiş görünmez. */
+private fun Modifier.scrollFade(scroll: ScrollState): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val w = minOf(72.dp.toPx(), size.width / 4)
+    if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w), blendMode = BlendMode.DstIn)
+    if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width), blendMode = BlendMode.DstIn)
 }
 

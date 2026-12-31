@@ -54,7 +54,9 @@ object ClipFinder {
                 Log.w(TAG, "arama başarısız: HTTP $code ${reason(text)}")
                 return@withContext Result.Failed(errorMessage(code, reason(text)))
             }
-            val ids = rank(parse(text), title, artist).take(3).map { it.id }
+            val best = rank(parse(text), title, artist).take(3)
+            if (BuildConfig.DEBUG) best.forEach { Log.d(TAG, "aday ${it.id}: ${it.title} | ${it.channel}") }
+            val ids = best.map { it.id }
             Log.i(TAG, "klip adayı: ${ids.size}")
             cache.edit().apply {
                 if (cache.all.size >= MAX_CACHE) clear()
@@ -70,8 +72,10 @@ object ClipFinder {
     }
 
     private fun request(q: String, apiKey: String): Pair<Int, String> {
-        val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true" +
-            "&maxResults=8&q=" + URLEncoder.encode(q, "UTF-8")
+        // videoSyndicated=true KOYMA: Pano'da sorunsuz oynayan resmî VEVO kliplerini de eliyor (The Weeknd, 31.12.2026).
+        // Gerçekten oynatılamayan klipte oynatıcı hata verir, sıradaki aday denenir.
+        val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true" +
+            "&maxResults=15&q=" + URLEncoder.encode(q, "UTF-8")
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 8_000
@@ -127,7 +131,7 @@ object ClipFinder {
 
     private fun unescape(s: String) = s.replace("&#39;", "'").replace("&quot;", "\"").replace("&amp;", "&")
 
-    /** Parça adı başlıkta geçmeyen sonuç elenir: yanlış klip göstermektense kapak kalsın. */
+    /** Parça adı başlıkta geçmeyen, konser/dans/cover ya da kapak resimli sonuç elenir: yanlış klip göstermektense kapak kalsın. */
     internal fun rank(list: List<Candidate>, title: String, artist: String): List<Candidate> {
         val t = words(cleanTitle(title))
         val a = words(mainArtist(artist))
@@ -140,15 +144,31 @@ object ClipFinder {
             val joined = fold(c.channel).replace(" ", "")
             if (a.isNotEmpty() && a.none { it in all } && !joined.contains(a.joinToString(""))) return@mapIndexedNotNull null
             val f = " " + fold(c.title) + " "
+            // "Sanatçı - Topic": YouTube'un kendi ürettiği, yalnızca kapak resmi gösteren ses kaydı; klip değil.
+            if (f.isBlank() || fold(c.channel).endsWith(" topic")) return@mapIndexedNotNull null
             var score = -i
-            if ("official video" in f || "official music video" in f || "resmi video" in f || "video klip" in f) score += 10
-            if (joined.contains("vevo")) score += 4
+            val official = OFFICIAL.any { it in f }
+            if (official) score += 10
+            // Resmî kanal: "TheWeekndVEVO", "Queen Official", "Tarkan".
+            val own = a.joinToString("")
+            if (own.isNotEmpty() && joined in setOf(own, own + "vevo", own + "official", own + "resmi", own + "tv")) score += 12
+            else if (joined.endsWith("vevo")) score += 4
             if (listOf("audio", "lyric", "lyrics", "sozleri", "visualizer").any { " $it " in f }) score -= 8
-            for (w in listOf("cover", "karaoke", "reaction", "live", "canli", "remix", "tutorial", "slowed", "sped", "1 hour", "8d"))
-                if (" $w " in f && " $w " !in " $asked ") score -= 15
+            for (w in NOT_CLIP) if (" $w " in f && " $w " !in " $asked ") score -= 25
+            // Tarihli başlık ("23/06/2017") seyircinin konser çekimidir.
+            if (DATE.containsMatchIn(c.title)) score -= 25
+            if (score < MIN_SCORE) return@mapIndexedNotNull null
             c to score
         }.sortedByDescending { it.second }.map { it.first }
     }
+
+    private val OFFICIAL = listOf(" official video ", " official music video ", " official hd video ", " official 4k video ", " resmi video ", " video klip ", " official clip ")
+    private val NOT_CLIP = listOf(
+        "cover", "karaoke", "reaction", "live", "canli", "remix", "tutorial", "slowed", "sped", "1 hour", "8d", "nightcore", "instrumental", "parody", "parodi",
+        "choreography", "dance", "koreografi", "concert", "konser", "konseri", "festival", "tour", "rolling loud", "coachella", "behind the scenes", "teaser", "trailer",
+    )
+    private val DATE = Regex("""\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b""")
+    private const val MIN_SCORE = -14
 
     private fun words(s: String): List<String> = fold(s).split(' ').filter { it.isNotEmpty() }
 
@@ -166,7 +186,9 @@ object ClipFinder {
             "Bugünkü YouTube arama hakkı doldu."
         reason in setOf("accessNotConfigured", "SERVICE_DISABLED") -> "Bu anahtarda YouTube Data API v3 açık değil."
         reason == "keyInvalid" || reason == "badRequest" || code == 400 -> "YouTube anahtarı geçersiz."
-        code == 403 || code == 401 -> "YouTube anahtarı bu isteğe izin vermiyor."
+        // Google, "AQ." ile başlayan Gemini anahtarına YouTube'da 401 "required" der.
+        code == 401 -> "Bu bir YouTube anahtarı değil. YouTube anahtarı AIza ile başlar."
+        code == 403 -> "YouTube anahtarı bu isteğe izin vermiyor."
         else -> "YouTube araması yanıt vermedi (HTTP $code)."
     }
 }
