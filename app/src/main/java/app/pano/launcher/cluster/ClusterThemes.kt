@@ -63,13 +63,12 @@ internal class ClusterFrame(val left: Int, val right: Int = 850, val bottom: Int
  * Gösterge paketi etkinken araç oku göstergenin tam ortasında (x 640) durur; paketteki temaların harita açıklığı buna göredir.
  * Sağdaki küçük sürüş destek penceresi x 850'den sonra başlar. BYD ortada bir sayfa açarsa (uyarı, menü) o sayfa haritanın üstünü örter.
  */
-internal fun packageFrame(theme: VisualTheme) = ClusterFrame(430, bottom = if (theme == VisualTheme.Alloy) 235 else 372)
+internal fun packageFrame(theme: VisualTheme) = ClusterFrame(430)
 
 internal fun clusterFrame(theme: VisualTheme): ClusterFrame = when (theme) {
     VisualTheme.Ufuk -> ClusterFrame(270)
     VisualTheme.Horizon -> ClusterFrame(330)
     VisualTheme.HyperX -> ClusterFrame(520)
-    VisualTheme.Alloy -> ClusterFrame(64, bottom = 205)
     VisualTheme.Clear -> ClusterFrame(430)
     VisualTheme.Cift -> ClusterFrame(430)
 }
@@ -81,7 +80,6 @@ internal fun ClusterSkin(theme: VisualTheme, d: ClusterData, c: PanoColors) {
         VisualTheme.Ufuk -> UfukSkin(d, c)
         VisualTheme.Horizon -> HorizonSkin(d, c, a)
         VisualTheme.HyperX -> HyperSkin(d, c, a)
-        VisualTheme.Alloy -> AlloySkin(d, c, a)
         // Asıl görünümü gösterge paketindeki "Çift Kadran"; paket yoksa kutusuz sade düzen.
         VisualTheme.Clear, VisualTheme.Cift -> ClearSkin(d, c, a)
     }
@@ -220,29 +218,6 @@ private fun HyperSkin(d: ClusterData, c: PanoColors, a: Color) {
             textAlign = TextAlign.Center, modifier = Modifier.at(64 + i * 78, 315).width(70.dp))
     }
     Info(d, c, Color.White, Color.White, 224, Modifier.at(616, 104), size = 32, weight = FontWeight.Bold, sub = Color(0xE6FFFFFF))
-}
-
-/** Kızıl Alaşım: altta birbirine geçen levhalar; ortada hız, solda yön, sağda müzik. */
-@Composable
-private fun AlloySkin(d: ClusterData, c: PanoColors, a: Color) {
-    Art {
-        fade(Color(0xFF0A0607), 40, 160)
-        drawRect(Color(0xFF0A0607), Offset(0f, 372f), Size(1280f, 108f))
-        val red = Brush.verticalGradient(listOf(Color(0xFF8E1622), Color(0xFF4D0A12)), 236f, 372f)
-        val left = poly(84 to 238, 330 to 238, 292 to 372, 58 to 372, 58 to 264)
-        val right = poly(584 to 238, 830 to 238, 856 to 264, 856 to 372, 622 to 372)
-        val gold = Brush.verticalGradient(listOf(a, a.copy(alpha = 0.35f)), 200f, 372f)
-        listOf(left, right).forEach { drawPath(it, red); drawPath(it, gold, style = Stroke(2f)) }
-        val center = poly(346 to 198, 568 to 198, 624 to 372, 290 to 372)
-        drawPath(center, Brush.verticalGradient(listOf(Color(0xFF2E2829), Color(0xFF141011)), 198f, 372f))
-        drawPath(center, gold, style = Stroke(3f))
-    }
-    Box(Modifier.at(327, 206).width(260.dp), contentAlignment = Alignment.TopCenter) { Gears(d, a, c.tertiary, 26.sp, 20, Modifier) }
-    Box(Modifier.at(307, 238).width(300.dp), contentAlignment = Alignment.TopCenter) { Speed(d, c, 92, FontWeight.Bold, a, Modifier, below = true) }
-    val route = ClusterData(d.speed, d.gear, d.guide, null, null, d.limit)
-    val music = ClusterData(d.speed, d.gear, null, d.title, d.artist, d.limit)
-    Info(route, c, a, c.text, 214, Modifier.at(78, 274), size = 34, empty = "Rota yok")
-    Info(music, c, a, c.text, 204, Modifier.at(632, 280), sub = a, empty = "Müzik yok")
 }
 
 /** Sade: solda düz zemin üstünde büyük, ince hız; altında vites ve yön. */

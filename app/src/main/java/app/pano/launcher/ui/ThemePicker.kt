@@ -62,7 +62,6 @@ private fun preview(theme: VisualTheme): Int = when (theme) {
     VisualTheme.Ufuk -> R.drawable.theme_ufuk
     VisualTheme.Horizon -> R.drawable.theme_horizon
     VisualTheme.HyperX -> R.drawable.theme_hyperx
-    VisualTheme.Alloy -> R.drawable.theme_alloy
     VisualTheme.Cift -> R.drawable.theme_cift
     VisualTheme.Clear -> R.drawable.theme_clear
 }
@@ -89,7 +88,6 @@ fun ThemePicker(modifier: Modifier = Modifier) {
     val pager = rememberPagerState(initialPage = style.look.ordinal) { themes.size }
     val shape: Shape = when {
         c.hyper -> HyperPanelShape
-        c.alloy -> AlloyPanelShape
         else -> corner(Corner.Tile, 28.dp)
     }
 

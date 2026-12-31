@@ -48,7 +48,7 @@ import java.util.Date
 import java.util.Locale
 
 /*
- * Kendi yerleşimi olan gece temalarının (ör. Kızıl Alaşım) ortak mantığı: neyin gösterileceği burada,
+ * Kendi yerleşimi olan gece temalarının ortak mantığı: neyin gösterileceği burada,
  * nasıl göründüğü temanın kendi dosyasında.
  */
 

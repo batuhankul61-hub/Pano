@@ -275,7 +275,6 @@ internal fun LiveMap(
         !dark -> null
         pano.horizon -> HorizonCity
         pano.hyper -> HyperCity
-        pano.alloy -> AlloyCity
         pano.dawn -> DawnCity
         pano.clear && land != null -> ClearCity
         cityFallback -> SteelCity
@@ -501,14 +500,6 @@ private val HyperCity = CityPalette(
     waterway = "#14171D", water = "#12151B", park = "#0E1013", label = "#9A9CA8", labelHalo = "#08080B",
     building = "#30323B", buildingOpacity = 0.94f, sideLight = true, route = "#FF2A45", routeGlow = "#B00020",
     arrow = app.pano.launcher.R.drawable.ic_hyper_arrow,
-)
-
-/** Kızıl Alaşım: sıcak grafit bloklar, altın rota. Kızıl yalnızca levhalarda; harita çamurlaşmasın. */
-private val AlloyCity = CityPalette(
-    casing = "#0F0D0E", motorway = "#7A6A50", major = "#544C44", minor = "#332F2E", path = "#1D1A1A", rail = "#211E1E",
-    waterway = "#16181B", water = "#131518", park = "#111010", label = "#B3A69C", labelHalo = "#0A0808",
-    building = "#383233", buildingOpacity = 0.94f, sideLight = true, route = "#FFC65C", routeGlow = "#8A5A12",
-    arrow = app.pano.launcher.R.drawable.ic_alloy_arrow,
 )
 
 /** Kendi gece şehri olmayan temalar için: açık çelik grisi bloklar ve yollar, buz mavisi rota. */

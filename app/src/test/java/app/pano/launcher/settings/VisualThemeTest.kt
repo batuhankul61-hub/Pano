@@ -10,7 +10,7 @@ class VisualThemeTest {
 
     @Test
     fun `kaldirilan tema safak olur`() {
-        for (t in listOf("Panorama", "Titan", "CarPlay", "Classic")) assertEquals(VisualTheme.Cift, VisualTheme.fromSaved(t))
+        for (t in listOf("Panorama", "Titan", "CarPlay", "Classic", "Alloy")) assertEquals(VisualTheme.Cift, VisualTheme.fromSaved(t))
     }
 
     @Test

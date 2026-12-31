@@ -241,15 +241,13 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     val horizon = colors.horizon && !portrait
                     // HyperX: harita tüm alanın altında; sol bölme ve yarık onun üstünde. Rota önizlenirken sol bölme çekilir.
                     val hyper = colors.hyper
-                    val alloy = colors.alloy
                     val clear = colors.clear
-                    val compact = (driving || navActive) && !horizon && !hyper && !alloy && !clear && !colors.dawn
+                    val compact = (driving || navActive) && !horizon && !hyper && !clear && !colors.dawn
                     val carColumn by animateDpAsState(
                         if (compact) CarColumnCompactWidth else CarColumnWidth, tween(UfukMotionMs * 2), label = "araç-sütunu",
                     )
                     val columnWidth = when {
                         hyper -> if (navNarrow) 0.dp else HyperColumnWidth
-                        alloy -> 0.dp
                         clear -> ClearColumnWidth
                         colors.dawn -> if (navNarrow) 0.dp else DawnColumnWidth
                         else -> carColumn
@@ -259,24 +257,18 @@ fun UfukApp(screen: Screen, climate: ClimateState, onNavigate: (Screen) -> Unit)
                     var headerHeight by remember { mutableStateOf(0.dp) }
                     val mapTop = when {
                         hyper -> HyperTopHeight
-                        alloy -> AlloyTopHeight
                         colors.dawn -> if (portrait && !navNarrow) DawnHeaderHeight else 0.dp
                         portrait -> headerHeight
                         else -> 0.dp
                     }
                     androidx.compose.runtime.SideEffect {
                         UfukBannerArea.start = if (portrait) 24.dp else if (hyper) HyperBannerStart else columnWidth + 24.dp
-                        if (hyper || alloy || clear) UfukBannerArea.end = 24.dp
+                        if (hyper || clear) UfukBannerArea.end = 24.dp
                         UfukBannerArea.top = mapTop
                     }
                     if (hyper) {
                         HyperHome(
                             volume, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
-                            bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
-                        )
-                    } else if (alloy) {
-                        AlloyHome(
-                            cardOpen = panel != null, endInset = if (navNarrow && !portrait) NavNarrowInset else 0f,
                             bottomInset = if (navNarrow && portrait) NavNarrowInset else 0f, modifier = Modifier.fillMaxSize(),
                         )
                     } else if (colors.dawn) {
@@ -993,7 +985,7 @@ private fun BoxScope.PanelHost(
             HyperClimate(climate, Modifier.fillMaxSize())
             return@AnimatedVisibility
         }
-        val shape = if (c.hyper) HyperPanelShape else if (c.alloy) AlloyPanelShape else corner(Corner.Panel, 28.dp)
+        val shape = if (c.hyper) HyperPanelShape else corner(Corner.Panel, 28.dp)
         // Kart sağa sürüklenip bırakılınca kapanır; az çekilirse yerine yaylanır. İçerideki kendi
         // yatay hareketler (kapak kaydırma, ilerleme çubuğu) önce davranır ve sürüklemeyi tüketir.
         val drag = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1004,7 +996,7 @@ private fun BoxScope.PanelHost(
         // Dikeyde kart başlığın altından başlar (klima başlığı da örter); rota önizlemesinde haritanın
         // alt kısmına iner, rota üstte görünür (harita aynı oranda bottomInset alıyor).
         val portraitTop = when {
-            p == UfukPanel.Climate -> if (c.hyper || c.alloy) mapTop else 0.dp // üst barı olan temada bar açıkta kalır
+            p == UfukPanel.Climate -> if (c.hyper) mapTop else 0.dp // üst barı olan temada bar açıkta kalır
             navNarrow -> mapTop + (maxHeight - mapTop) * (1f - NavNarrowInset)
             else -> mapTop
         }
@@ -1040,7 +1032,7 @@ private fun BoxScope.PanelHost(
                         dragScope.launch { drag.snapTo((drag.value + dx).coerceAtLeast(0f)) }
                     }
                 }
-                .clip(shape).background(c.card).then(if (c.hyper) Modifier.hyperPanelEdge() else if (c.alloy) Modifier.alloyPanelEdge() else Modifier.border(1.dp, c.hairline, shape)),
+                .clip(shape).background(c.card).then(if (c.hyper) Modifier.hyperPanelEdge() else Modifier.border(1.dp, c.hairline, shape)),
         ) {
             AnimatedContent(
                 p,

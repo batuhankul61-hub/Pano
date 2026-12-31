@@ -3,10 +3,8 @@ package app.pano.launcher.ui
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -16,7 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -102,28 +99,6 @@ internal fun controlSkin(): ControlSkin {
             card = HyperPanelShape, cardFill = Brush.verticalGradient(listOf(Color(0xFF1B1C23), Color(0xFF0B0B0F))),
             cardEdge = BorderStroke(2.dp, Brush.horizontalGradient(0f to HyperRed, 0.35f to Color(0xFF6E0415), 1f to Color(0xFF3D3F4A))),
             cardIn = SideIn, cardOut = SideOut, textIn = SideIn, textOut = SideOut,
-        )
-        VisualTheme.Alloy -> ControlSkin(
-            key = AlloyKeyShape, keyFill = AlloyKeyBrush, keyEdge = BorderStroke(1.5.dp, Gold.copy(alpha = 0.35f)),
-            onFill = AlloyKeyOnBrush, onEdge = BorderStroke(1.5.dp, Gold), onInk = Color(0xFFFFE0A0),
-            art = CutCornerShape(topEnd = 32.dp, bottomStart = 32.dp),
-            artEdge = BorderStroke(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFE0A0), Gold, Color(0xFF7A5420)))),
-            artEmpty = AlloyKeyOnBrush,
-            play = CutCornerShape(topEnd = 24.dp, bottomStart = 24.dp), playFill = Brush.verticalGradient(listOf(Color(0xFFFFE0A0), Gold, Color(0xFFB07C34))),
-            playEdge = null, playInk = Color(0xFF1E1204),
-            source = AlloyKeyShape,
-            track = CutCornerShape(3.dp), trackFill = Brush.horizontalGradient(listOf(Color(0xFFB07C34), Color(0xFFFFE0A0))),
-            bar = Brush.verticalGradient(listOf(Color(0xFF2A2324), Color(0xFF0C0708))), barItem = null,
-            barTop = {
-                drawRect(Brush.horizontalGradient(listOf(Color(0xFF7A5420), Gold, Color(0xFFFFE0A0), Gold, Color(0xFF7A5420))), size = Size(size.width, 3.dp.toPx()))
-            },
-            divider = Color(0xFF6B4C22),
-            card = AlloyPanelShape, cardFill = Brush.verticalGradient(listOf(Color(0xFF2A2324), Color(0xFF120D0E))),
-            cardEdge = BorderStroke(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFE0A0), Gold, Color(0xFF7A5420)))),
-            // Ortadan iki yana açılan levha.
-            cardIn = fadeIn(tween(UfukMotionMs / 2)) + expandHorizontally(tween(UfukMotionMs), Alignment.CenterHorizontally),
-            cardOut = fadeOut(tween(UfukMotionMs)) + shrinkHorizontally(tween(UfukMotionMs), Alignment.CenterHorizontally),
-            textIn = SoftIn, textOut = SoftOut,
         )
         VisualTheme.Cift -> ControlSkin(
             key = RoundedCornerShape(24.dp), keyFill = SolidColor(Color.White.copy(alpha = 0.10f)), keyEdge = null,

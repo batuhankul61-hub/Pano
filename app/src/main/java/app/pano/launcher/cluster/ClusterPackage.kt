@@ -116,7 +116,7 @@ object ClusterPackage {
     }
 
     // ── Direksiyondaki tema menüsü ──
-    // Paket seçimi `secim.json`'a yazar ({"n":"…","tema":"Alloy"}); her seçim bir kez uygulanır. Araçta yazabildiği HENÜZ DOĞRULANMADI:
+    // Paket seçimi `secim.json`'a yazar ({"n":"…","tema":"HyperX"}); her seçim bir kez uygulanır. Araçta yazabildiği HENÜZ DOĞRULANMADI:
     // yazamazsa seçim yalnızca göstergede kalır.
 
     private const val BYD = "BYD"

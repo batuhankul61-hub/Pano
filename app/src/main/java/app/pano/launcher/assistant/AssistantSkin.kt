@@ -3,17 +3,14 @@ package app.pano.launcher.assistant
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
@@ -27,10 +24,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.pano.launcher.settings.LocalStyle
 import app.pano.launcher.settings.VisualTheme
-import app.pano.launcher.ui.AlloyKeyOnBrush
-import app.pano.launcher.ui.AlloyKeyShape
-import app.pano.launcher.ui.AlloyPanelShape
-import app.pano.launcher.ui.Gold
 import app.pano.launcher.ui.HyperKeyBrush
 import app.pano.launcher.ui.HyperPanelShape
 import app.pano.launcher.ui.HyperRed
@@ -88,17 +81,6 @@ internal fun assistantSkin(): AssistantSkin {
             listen = HyperRed, think = Color(0xFFABADB8), speak = Color(0xFFF7F7F9), fail = Color(0xFFFFB020),
             enter = SweepIn, exit = SweepOut, side = 36.dp,
             decor = { color -> drawRect(Brush.horizontalGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent), endX = size.width * 0.4f)) },
-        )
-        VisualTheme.Alloy -> AssistantSkin(
-            // Grafit: alttaki kızıl levhalardan ayrılsın.
-            AlloyPanelShape, Brush.verticalGradient(listOf(Color(0xFF2E2728), Color(0xFF171213), Color(0xFF0D0A0B))),
-            BorderStroke(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFE0A0), Gold, Color(0xFF7A5420)))),
-            CutCornerShape(topEnd = 18.dp, bottomStart = 18.dp), AlloyKeyShape, AlloyKeyOnBrush, BorderStroke(1.5.dp, Gold.copy(alpha = 0.6f)),
-            listen = Gold, think = Color(0xFFC9B6AE), speak = Color(0xFFFFF0D0), fail = Color(0xFFFF8A5C),
-            // İki yana açılan levha.
-            enter = fadeIn(tween(120)) + expandHorizontally(tween(240), androidx.compose.ui.Alignment.CenterHorizontally),
-            exit = fadeOut(tween(160)) + shrinkHorizontally(tween(200), androidx.compose.ui.Alignment.CenterHorizontally),
-            side = 40.dp,
         )
         VisualTheme.Cift -> AssistantSkin(
             RoundedCornerShape(28.dp), Brush.verticalGradient(listOf(Color(0xF5141D44), Color(0xF50A1028))), BorderStroke(1.dp, c.hairline),

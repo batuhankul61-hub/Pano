@@ -57,8 +57,6 @@ data class PanoColors(
     val horizon: Boolean = false,
     /** Ufuk düzeni ekranı kesen eğik enerji yarığı ve tuş takımı çubukla çizilir ([app.pano.launcher.ui.HyperHome]). */
     val hyper: Boolean = false,
-    /** Ufuk düzeni altta birbirine geçen metal levhalarla çizilir ([app.pano.launcher.ui.AlloyHome]). */
-    val alloy: Boolean = false,
     /** Ufuk düzeni kutusuz, ince rakamlı ve adı yazılı altı düğmeyle çizilir ([app.pano.launcher.ui.ClearHome]). */
     val clear: Boolean = false,
     /** Ufuk düzeni manzara (rotada harita) üstünde cam kartlar ve yüzen çubukla çizilir ([app.pano.launcher.ui.DawnHome]). */
@@ -157,27 +155,6 @@ val HyperPano = PanoColors(
     hyper = true,
 )
 
-/** Kızıl Alaşım: kızıl ve grafit metal levhalar, altın pahlar. Yalnızca gece hâli var. */
-val AlloyPano = PanoColors(
-    background = Color(0xFF0A0607),
-    card = Color(0xFF140E0F),
-    raised = Color(0xFF2A2021),
-    hairline = Color(0x4DE8B557),
-    text = Color(0xFFFFF8F0),
-    secondary = Color(0xFFC9B6AE),
-    tertiary = Color(0xFF8C7A75),
-    inverseText = Color(0xFF1A0F06),
-    glass = Color(0xEB1A1112),
-    isDark = true,
-    accent = Color(0xFFE8B557),
-    onAccent = Color(0xFF1E1204),
-    map = Color(0xFF0D0B0C),
-    bar = Color(0xFF0C0708),
-    corners = PanoCorners(panel = 6.dp, tile = 5.dp, control = 5.dp, chip = 3.dp),
-    speedWeight = FontWeight.Bold,
-    alloy = true,
-)
-
 /** Şafak: lacivert gökyüzü, koyu cam kartlar, beyaz yazı, tek vurgu açık mavi. Yalnızca gece hâli var. */
 val DawnPano = PanoColors(
     background = Color(0xFF060A1C),
@@ -262,7 +239,6 @@ fun PanoTheme(style: StyleSettings, content: @Composable () -> Unit) {
     val colors = when (style.look) {
         VisualTheme.Horizon -> HorizonPano
         VisualTheme.HyperX -> HyperPano
-        VisualTheme.Alloy -> AlloyPano
         VisualTheme.Cift -> DawnPano
         VisualTheme.Clear -> if (dark) ClearDarkPano else ClearLightPano
         VisualTheme.Ufuk -> if (dark) DarkPano else LightPano

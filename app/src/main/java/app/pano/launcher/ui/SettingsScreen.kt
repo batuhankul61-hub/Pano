@@ -139,14 +139,14 @@ private val HyperSelectedBrush = Brush.verticalGradient(listOf(Color(0xFFD3152F)
 
 /**
  * Bölüm listesi temanın şekil diliyle çizilir: HyperX'te klavye
- * tuşu, Kızıl Alaşım'da pahlı levha, diğerlerinde yumuşak köşeli kart. Satırlar alana yayılır (en az 60 birim).
+ * tuşu, diğerlerinde yumuşak köşeli kart. Satırlar alana yayılır (en az 60 birim).
  */
 @Composable
 private fun SectionList(selected: SettingsSection, onSelect: (SettingsSection) -> Unit, modifier: Modifier) {
     val c = LocalPano.current
     val sections = SettingsSection.entries
     BoxWithConstraints(modifier) {
-        val gap = if (c.hyper || c.alloy) 10.dp else 6.dp
+        val gap = if (c.hyper) 10.dp else 6.dp
         val rowH = ((maxHeight - gap * (sections.size - 1)) / sections.size).coerceIn(60.dp, 78.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
             sections.forEach { s ->
@@ -154,8 +154,6 @@ private fun SectionList(selected: SettingsSection, onSelect: (SettingsSection) -
                 val look = when {
                     c.hyper -> Modifier.clip(HyperKeyShape).background(if (on) HyperSelectedBrush else HyperKeyBrush)
                         .border(2.dp, if (on) HyperRed else c.hairline, HyperKeyShape)
-                    c.alloy -> Modifier.clip(AlloyKeyShape).background(if (on) AlloyKeyOnBrush else AlloyKeyBrush)
-                        .border(1.5.dp, if (on) Gold else c.hairline, AlloyKeyShape)
                     else -> {
                         val shape = corner(Corner.Control, 20.dp)
                         if (on) Modifier.surface(shape, c.raised, c.isDark, c.hairline, elevation = 8.dp) else Modifier.clip(shape)

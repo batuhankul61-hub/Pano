@@ -17,15 +17,14 @@ enum class VisualTheme(val label: String, val nightOnly: Boolean = false) {
     Ufuk("Ufuk"),
     Horizon("Gece Ufku", nightOnly = true),
     HyperX("HyperX", nightOnly = true),
-    Alloy("Kızıl Alaşım", nightOnly = true),
     /** Kutusuz, ince rakamlı; kayıtlı seçim bozulmasın diye adı Clear (eski Okunaklı). */
     Clear("Sade"),
     /** Manzara zeminli; göstergedeki eşi "Çift Kadran" olduğu için adı paketteki gibi Cift. */
     Cift("Şafak", nightOnly = true);
 
     companion object {
-        /** 0.2.185'te kaldırılan temalar; bunları kullanan Şafak'a geçer. */
-        internal val removed = setOf("Panorama", "Titan", "CarPlay", "Classic")
+        /** Kaldırılan temalar (0.2.185, Kızıl Alaşım 0.2.187); bunları kullanan Şafak'a geçer. */
+        internal val removed = setOf("Panorama", "Titan", "CarPlay", "Classic", "Alloy")
 
         /**
          * Kayıtlı temanın karşılığı; hiç seçim yoksa null. Çok eski sürümde seçim "Arayüz" ([layout]) ve
