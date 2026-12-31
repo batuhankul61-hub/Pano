@@ -668,6 +668,66 @@ private fun duration(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
+/** İlerleme çubuğu (uygulama destekliyorsa sürüklenir) ve süreler; radyoda "Canlı yayın". */
+@Composable
+internal fun TrackProgress(p: app.pano.launcher.media.NowPlaying, softColor: Color, trackColor: Color, modifier: Modifier, timeSize: androidx.compose.ui.unit.TextUnit = 15.sp) {
+    val skin = controlSkin()
+    val now by rememberClock()
+    Column(modifier) {
+        if (p.radio != null) {
+            // Radyo canlı yayın: ilerleme ve süre yok.
+            Text(
+                "● Canlı yayın", color = Color(0xFFFF453A), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                
+            )
+        } else {
+            val position = now.let {
+                if (p.isPlaying && p.positionUpdatedAt > 0) {
+                    p.positionMs + ((SystemClock.elapsedRealtime() - p.positionUpdatedAt) * p.speed).toLong()
+                } else p.positionMs
+            }.coerceIn(0L, if (p.durationMs > 0) p.durationMs else Long.MAX_VALUE)
+            // Sürüklerken çubuk parmağı izler; bırakınca tek seek komutu gider.
+            var dragFraction by remember { mutableStateOf<Float?>(null) }
+            val seekable = p.durationMs > 0 && MediaHub.canSeek()
+            val progress = dragFraction ?: if (p.durationMs > 0) position.toFloat() / p.durationMs else 0f
+            Box(
+                Modifier.fillMaxWidth().height(40.dp)
+                    .then(
+                        if (seekable) Modifier.pointerInput(p.durationMs) {
+                            fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                dragFraction = at(down.position.x)
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val ch = ev.changes.firstOrNull() ?: break
+                                    if (!ch.pressed) break
+                                    ch.consume()
+                                    dragFraction = at(ch.position.x)
+                                }
+                                dragFraction?.let { MediaHub.seekTo((it * p.durationMs).toLong()) }
+                                dragFraction = null
+                            }
+                        } else Modifier,
+                    ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                val h by animateDpAsState(if (dragFraction != null) 12.dp else 7.dp, tween(MotionMs / 2), label = "ilerleme-kalınlık")
+                Box(Modifier.fillMaxWidth().height(h).clip(skin.track).background(trackColor)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).clip(skin.track).background(skin.trackFill))
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                val shownPos = dragFraction?.let { (it * p.durationMs).toLong() } ?: position
+                Text(duration(shownPos), color = softColor, fontSize = timeSize, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                if (p.durationMs > 0) {
+                    Text("-" + duration(p.durationMs - shownPos), color = softColor, fontSize = timeSize, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
 /**
  * Sağ ekrandaki büyük müzik ekranı: solda kapak, sağda başlık / sanatçı / kaynak uygulama,
  * ilerleme çubuğu (uygulama destekliyorsa sürüklenebilir) ve büyük kontroller.
@@ -684,7 +744,6 @@ internal fun NowPlayingScreen(modifier: Modifier) {
     val softColor = if (pano.accent != null) pano.secondary else c.secondary
     val context = LocalContext.current
     val playing by MediaHub.state.collectAsState()
-    val now by rememberClock()
     val p = playing
     val appName = remember(p?.packageName) {
         p?.packageName?.let { pkg ->
@@ -732,57 +791,7 @@ internal fun NowPlayingScreen(modifier: Modifier) {
                 )
                 } }
 
-                if (p?.radio != null) {
-                    // Radyo canlı yayın: ilerleme ve süre yok.
-                    Text(
-                        "● Canlı yayın", color = Color(0xFFFF453A), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 36.dp),
-                    )
-                } else if (p != null) {
-                    val position = now.let {
-                        if (p.isPlaying && p.positionUpdatedAt > 0) {
-                            p.positionMs + ((SystemClock.elapsedRealtime() - p.positionUpdatedAt) * p.speed).toLong()
-                        } else p.positionMs
-                    }.coerceIn(0L, if (p.durationMs > 0) p.durationMs else Long.MAX_VALUE)
-                    // Sürüklerken çubuk parmağı izler; bırakınca tek seek komutu gider.
-                    var dragFraction by remember { mutableStateOf<Float?>(null) }
-                    val seekable = p.durationMs > 0 && MediaHub.canSeek()
-                    val progress = dragFraction ?: if (p.durationMs > 0) position.toFloat() / p.durationMs else 0f
-                    Box(
-                        Modifier.padding(top = 36.dp).fillMaxWidth().height(40.dp)
-                            .then(
-                                if (seekable) Modifier.pointerInput(p.durationMs) {
-                                    fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown()
-                                        dragFraction = at(down.position.x)
-                                        while (true) {
-                                            val ev = awaitPointerEvent()
-                                            val ch = ev.changes.firstOrNull() ?: break
-                                            if (!ch.pressed) break
-                                            ch.consume()
-                                            dragFraction = at(ch.position.x)
-                                        }
-                                        dragFraction?.let { MediaHub.seekTo((it * p.durationMs).toLong()) }
-                                        dragFraction = null
-                                    }
-                                } else Modifier,
-                            ),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        val h by animateDpAsState(if (dragFraction != null) 12.dp else 7.dp, tween(MotionMs / 2), label = "ilerleme-kalınlık")
-                        Box(Modifier.fillMaxWidth().height(h).clip(skin.track).background(c.chip)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).clip(skin.track).background(skin.trackFill))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth()) {
-                        val shownPos = dragFraction?.let { (it * p.durationMs).toLong() } ?: position
-                        Text(duration(shownPos), color = softColor, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        if (p.durationMs > 0) {
-                            Text("-" + duration(p.durationMs - shownPos), color = softColor, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
+                if (p != null) TrackProgress(p, softColor, c.chip, Modifier.padding(top = 36.dp).fillMaxWidth())
 
                 Row(
                     Modifier.fillMaxWidth().padding(top = 28.dp),
@@ -812,14 +821,12 @@ internal fun NowPlayingScreen(modifier: Modifier) {
     }
 }
 
-// ───────────────────────── Alt klima şeridi ─────────────────────────
-
 /**
  * Müzik kaynakları için büyük tuşlar: Spotify, Radyo, Bluetooth… Çalan kaynak dolu renkte; dokununca
  * o kaynak kaldığı yerden çalar, diğeri durur ([MediaHub.switchTo]). Kapalı uygulama açılıp çalınır.
  */
 @Composable
-private fun SourceButtons(modifier: Modifier) {
+internal fun SourceButtons(modifier: Modifier, align: Alignment = Alignment.Center) {
     val c = glass()
     val skin = controlSkin()
     val context = LocalContext.current
@@ -828,7 +835,7 @@ private fun SourceButtons(modifier: Modifier) {
     val sources = remember(version, playing?.packageName, playing?.radio != null, playing?.isPlaying) { MediaHub.sources(context) }
     if (sources.isEmpty()) return
     // Çok kaynak olunca (son uygulamalar + Medya + Radyo) taşmasın diye yatay kaydırılır; azsa ortalanır.
-    Box(modifier, contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = align) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             sources.forEach { s ->
                 val on = s.current

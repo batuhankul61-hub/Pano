@@ -1053,7 +1053,7 @@ private fun BoxScope.PanelHost(
                     UfukPanel.Climate -> Box(inner) { ClimateScreen(climate) { onNavigate(Screen.Home) } }
                     UfukPanel.Apps -> Box(inner) { DrivingGate("Uygulamalar", onClose) { AppsScreen { onNavigate(Screen.Home) } } }
                     UfukPanel.Settings -> Box(inner) { DrivingGate("Ayarlar", onClose) { SettingsScreen { onNavigate(Screen.Home) } } }
-                    UfukPanel.Music -> PanelWithTitle("Şimdi çalıyor", onClose) {
+                    UfukPanel.Music -> if (c.dawn) DawnMusic(onClose) else PanelWithTitle("Şimdi çalıyor", onClose) {
                         NowPlayingScreen(Modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, bottom = 28.dp))
                     }
                     UfukPanel.Quick -> PanelWithTitle("Hızlı ayarlar", onClose) {

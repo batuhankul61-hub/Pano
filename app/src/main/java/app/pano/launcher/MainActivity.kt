@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         // Önceki oturumdan kalan alt boşluğu sıfırla; Pano çökerse de sıfırlansın.
         app.pano.launcher.system.Overscan.installGuard(this)
         app.pano.launcher.system.BydMute.init(this)
+        app.pano.launcher.media.MediaHub.preview(this)
         app.pano.launcher.phone.CallHub.init(this)
         app.pano.launcher.keyboard.PanoKeyboard.restore(this)
         // Pencere her zaman tüm ekranı kaplar; sistem çubukları görünüp kaybolunca pencere boyu

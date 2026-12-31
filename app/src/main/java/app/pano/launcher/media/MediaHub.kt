@@ -96,6 +96,23 @@ object MediaHub {
         }
     }
 
+    /**
+     * Emülatörde müzik ekranını denemek için örnek parça (yalnızca debug): `pano_debug.xml` içinde
+     * `preview_music` = "sarki" ya da "radyo".
+     */
+    fun preview(context: Context) {
+        if (!app.pano.launcher.BuildConfig.DEBUG) return
+        val kind = context.getSharedPreferences("pano_debug", Context.MODE_PRIVATE).getString("preview_music", null) ?: return
+        val radio = if (kind == "radyo") RadioStation("FM", "Örnek Radyo", "98.4 MHz") else null
+        previewSources = listOf("Spotify", "Bluetooth", "Radyo").mapIndexed { i, l -> MediaSource(l, l, "", l == "Radyo", if (radio == null) i == 0 else i == 2, false) }
+        _state.value = NowPlaying(
+            "Örnek parça adı biraz uzun", "Örnek sanatçı",
+            if (radio == null) android.graphics.BitmapFactory.decodeResource(context.resources, app.pano.launcher.R.drawable.duvar_gun_batimi) else null,
+            true, 83_000, android.os.SystemClock.elapsedRealtime(), 1f, 214_000, "", radio,
+        )
+    }
+    private var previewSources: List<MediaSource>? = null
+
     fun hasAccess(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
@@ -263,6 +280,7 @@ object MediaHub {
      * ve araçta varsa radyo. Sırası sabit: uygulamalar son kullanılma sırasıyla, radyo en sonda.
      */
     fun sources(context: Context): List<MediaSource> {
+        previewSources?.let { return it }
         val all = watched.values.map { it.first }.filter { it.packageName !in IGNORED && it.packageName != context.packageName }
         val currentKey = controller?.let(::keyOf)
         val out = LinkedHashMap<String, MediaSource>()
