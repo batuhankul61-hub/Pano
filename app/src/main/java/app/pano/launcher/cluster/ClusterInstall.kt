@@ -7,11 +7,9 @@ import org.json.JSONObject
  * yüklemeyle aynı. Hiçbir paket silinmez, `retired/` klasörüne taşınır. Görüntü ancak [ClusterInstaller.restart] ile değişir.
  *
  * Yarıda kalırsa: eski paket kenarda, yenisi yerinde değilse gösterge sonraki tam açılışta BYD'nin kendi ekranıyla gelir.
- * [guard] yazan her adımdan önce sorulur (P, hız 0); null dışında bir yanıt işlemi durdurur.
  */
 internal class ClusterInstall(
     private val apk: String,
-    private val guard: () -> String?,
     private val step: (String) -> Unit = {},
     private val root: String = ROOT,
     private val system: String = "/system/lib64",
@@ -48,7 +46,6 @@ internal class ClusterInstall(
 
     private fun run(command: String, timeoutMs: Int = 20_000) = sh(command, timeoutMs).replace("\r", "").trim()
     private fun shaOf(path: String) = run("sha256sum '$path' 2>/dev/null").substringBefore(' ')
-    private fun safe() { guard()?.let { throw Stop(it) } }
 
     /** Klasördeki dosyalar. TAMAM satırı gelmezse yanıt eksiktir. */
     private fun files(): List<String> {
@@ -79,11 +76,9 @@ internal class ClusterInstall(
     fun install(m: Manifest, source: String) {
         check(m)
         step("Kopyalanıyor")
-        safe()
         run("mkdir -p '$translate' '$retired'; cp '$source' '$part'", 120_000)
         if (shaOf(part) != m.sha) { run("rm -f '$part'"); throw Stop("Paket araca eksik kopyalandı. Kurulmadı.") }
         val moved = try {
-            safe()
             step("Eski paket kenara alınıyor")
             retire()
         } catch (e: Exception) {
@@ -93,7 +88,6 @@ internal class ClusterInstall(
         run("mv '$part' '$translate/${m.file}'")
         if (files() != listOf(m.file) || shaOf("$translate/${m.file}") != m.sha) { undo(m, moved, PackageProtocol.UNCERTAIN); throw Stop("Paket yerine konamadı. $BYD_NEXT") }
         step("Göstergede seçiliyor")
-        guard()?.let { undo(m, moved, tool("durum", m)); throw Stop(it) }
         val s = runCatching { tool("sec", m) }.getOrDefault(PackageProtocol.UNCERTAIN)
         if (s == PackageProtocol.OK) return
         throw Stop("Gösterge yeni paketi kabul etmedi ($s). " + if (undo(m, moved, s)) "Eskisi yerinde." else BYD_NEXT)
@@ -121,7 +115,6 @@ internal class ClusterInstall(
     /** BYD'nin kendi göstergesine dönüşün ilk yarısı; ikinci yarısı yeniden başlatma. Araç sürümüne bakmaz: her durumda çalışmalı. */
     fun remove() {
         step("Pano göstergesi kaldırılıyor")
-        safe()
         run("mkdir -p '$retired'")
         retire()
         if (files().any(PackageProtocol::isOurs)) throw Stop("Paketin kaldırıldığı doğrulanamadı.")

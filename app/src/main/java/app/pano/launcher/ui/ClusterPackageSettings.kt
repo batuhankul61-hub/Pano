@@ -40,8 +40,8 @@ import app.pano.launcher.ui.theme.Corner
 import app.pano.launcher.ui.theme.corner
 
 private enum class Ask(val text: String, val yes: String) {
-    Install("Yeni tasarım araca kopyalanıp seçilecek. Eskisi silinmez. Araç P'de kalmalı.", "Kur"),
-    Restart("Orta ekran ve gösterge yaklaşık bir dakika kapanır; hız ve ikazlar o sırada görünmez. Hemen yola çıkmayacaksan devam et.", "Yeniden başlat"),
+    Install("Yeni tasarım araca kopyalanıp seçilecek. Eskisi silinmez.", "Kur"),
+    Restart("Orta ekran ve gösterge yaklaşık bir dakika kapanır; hız ve ikazlar o sırada görünmez. Park hâlinde yap.", "Yeniden başlat"),
     Remove("Pano göstergesi kaldırılır, BYD'nin kendi göstergesi gelir. Ardından yeniden başlatman gerekir.", "Kaldır"),
 }
 

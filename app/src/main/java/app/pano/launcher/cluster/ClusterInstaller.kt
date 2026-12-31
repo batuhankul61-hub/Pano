@@ -6,8 +6,6 @@ import android.util.Log
 import app.pano.launcher.BuildConfig
 import app.pano.launcher.system.AdbShell
 import app.pano.launcher.update.SecretValue
-import app.pano.launcher.vehicle.BydSignals
-import app.pano.launcher.vehicle.Gear
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,7 +26,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Gösterge tasarım paketinin Pano içinden güncellenmesi (Ayarlar › Güncelleme). Paket BYD dosyaları içerdiği için gizli
  * depodadır; kullanıcının yalnız o depoyu okuyabilen anahtarıyla iner. Kurulum [ClusterInstall], ADB [AdbShell]: Pano
- * ADB'yi açmaz. Yeniden başlatma ayrı onayla, araç P'de ve hız 0 iken, bir açılışta en çok bir kez gönderilir.
+ * ADB'yi açmaz. Yeniden başlatma ayrı onayla, bir açılışta en çok bir kez gönderilir.
+ * Vites/hız şartı bilerek yok (kullanıcı kararı, 31.12.2026); onay sorusu uyarır.
  *
  * **Araçta denenmedi** (aynı adımlar 30.12.2026'da Mac'ten çalıştı).
  */
@@ -135,22 +134,13 @@ object ClusterInstaller {
         }
     }
 
-    /** Yazmadan ve yeniden başlatmadan önce: araç P'de ve duruyor mu. Okunamıyorsa da hayır. */
-    private fun unsafe(): String? {
-        val gear = runCatching { BydSignals.gear() }.getOrNull()
-        val speed = runCatching { BydSignals.speedKmh() }.getOrNull()
-        return blocker(gear, speed, ClusterMap.status.value.phase != ClusterMap.Phase.Off)
-    }
-
-    internal fun blocker(gear: Gear?, speed: Int?, mapOpen: Boolean): String? = when {
-        gear == null || speed == null -> "Vites ya da hız araçtan okunamıyor. Güvenlik için durduruldu."
-        gear != Gear.P || speed != 0 -> "Araç P'de ve duruyor olmalı."
-        mapOpen -> "Önce göstergedeki haritayı kapat (Ayarlar › Araç)."
-        else -> null
+    /** Harita açıkken gösterge değiştirilmez: haritayı kapatan komutlarla karışır. */
+    private fun requireMapClosed() {
+        if (ClusterMap.status.value.phase != ClusterMap.Phase.Off) throw ClusterInstall.Stop("Önce göstergedeki haritayı kapat (Ayarlar › Araç).")
     }
 
     private fun install(app: Context, adb: AdbShell) = ClusterInstall(
-        apk = app.applicationInfo.sourceDir, guard = ::unsafe, step = ::working,
+        apk = app.applicationInfo.sourceDir, step = ::working,
     ) { command, timeout -> adb.run(command, timeout) }
 
     private fun connect(): AdbShell {
@@ -167,7 +157,7 @@ object ClusterInstaller {
         val pkg = (_status.value as? Status.Available)?.pkg ?: return
         val app = context.applicationContext
         begin {
-            unsafe()?.let { throw ClusterInstall.Stop(it) }
+            requireMapClosed()
             val tok = token.get(app) ?: throw ClusterInstall.Stop("Anahtar okunamadı.")
             val file = download(app, pkg, tok)
             try {
@@ -215,7 +205,7 @@ object ClusterInstaller {
     fun remove(context: Context) {
         val app = context.applicationContext
         begin {
-            unsafe()?.let { throw ClusterInstall.Stop(it) }
+            requireMapClosed()
             connect().use { install(app, it).remove() }
             pending(app, "Pano göstergesi kaldırıldı. BYD göstergesi, yeniden başlatınca gelir.")
         }
@@ -231,7 +221,7 @@ object ClusterInstaller {
                     val boot = adb.run(ClusterInstall.BOOT_ID).trim()
                     if (boot.length != 36) throw ClusterInstall.Stop("Araç yanıtı okunamadı. Yeniden başlatılmadı.")
                     if (prefs(app).getString("sent_boot", null) == boot) throw ClusterInstall.Stop("Yeniden başlatma zaten gönderildi. Birkaç dakika bekle; olmadıysa aracı kapatıp aç.")
-                    unsafe()?.let { throw ClusterInstall.Stop(it) }
+                    requireMapClosed()
                     prefs(app).edit().putString("sent_boot", boot).commit()
                     Log.i(TAG, "yeniden başlatma gönderiliyor")
                     adb.rebootAll()

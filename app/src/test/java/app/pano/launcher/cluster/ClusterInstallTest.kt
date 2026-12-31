@@ -1,6 +1,5 @@
 package app.pano.launcher.cluster
 
-import app.pano.launcher.vehicle.Gear
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,8 +20,6 @@ class ClusterInstallTest {
     private val old = PackageProtocol.fileName("0".repeat(64))
     private var selected = old
     private var refuse = false
-    private var blockAfter = Int.MAX_VALUE
-    private var asked = 0
     private var build = "eng.build.1"
     private var clock = 0L
     private var damageCopy = false
@@ -64,8 +61,7 @@ class ClusterInstallTest {
     }
 
     private fun install() = ClusterInstall(
-        apk = "/x/base.apk", guard = { if (++asked > blockAfter) "Araç P'de ve duruyor olmalı." else null },
-        root = File(dir, "cluster").path, system = File(dir, "lib").path, stamp = { ++clock }, sh = { c, _ -> shell(c) },
+        apk = "/x/base.apk", root = File(dir, "cluster").path, system = File(dir, "lib").path, stamp = { ++clock }, sh = { c, _ -> shell(c) },
     )
 
     private fun stops(block: () -> Unit): String {
@@ -119,16 +115,6 @@ class ClusterInstallTest {
         assertEquals(old, selected)
     }
 
-    @Test fun `arac hangi adimda hareket ederse etsin eskisi yerinde kalir`() {
-        for (n in 0..2) {
-            asked = 0; blockAfter = n
-            assertTrue("P'de" in stops { install().install(m, source.path) })
-            assertEquals("adım $n", listOf(old), names(translate))
-            assertEquals("adım $n", old, selected)
-            assertFalse(File(dir, "cluster/gelen.part").exists())
-        }
-    }
-
     @Test fun `BYD gostergesine donus paketi kenara alir`() {
         File(dir, "cluster/pano").mkdirs()
         build = "baska" // araç güncellenmiş olsa da çalışmalı
@@ -146,14 +132,5 @@ class ClusterInstallTest {
         assertNull(ClusterInstall.Manifest.parse(json(build = "x y")))
         assertNull(ClusterInstall.Manifest.parse(json(name = "../x")))
         assertNull(ClusterInstall.Manifest.parse("{}"))
-    }
-
-    @Test fun `yalniz P ve hiz sifirda izin verilir`() {
-        assertNull(ClusterInstaller.blocker(Gear.P, 0, false))
-        assertNotNull(ClusterInstaller.blocker(null, 0, false))
-        assertNotNull(ClusterInstaller.blocker(Gear.P, null, false))
-        assertNotNull(ClusterInstaller.blocker(Gear.P, 3, false))
-        assertNotNull(ClusterInstaller.blocker(Gear.D, 0, false))
-        assertNotNull(ClusterInstaller.blocker(Gear.P, 0, true))
     }
 }
