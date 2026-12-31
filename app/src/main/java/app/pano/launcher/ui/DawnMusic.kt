@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,13 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.pano.launcher.BuildConfig
 import app.pano.launcher.Launch
 import app.pano.launcher.R
-import app.pano.launcher.media.ClipFinder
 import app.pano.launcher.media.MediaHub
 import app.pano.launcher.media.NowPlaying
-import app.pano.launcher.vehicle.VehicleHub
 
 /*
  * Şafak'ın müzik ekranı: zeminde çalan parçanın kapağından yumuşak bir renk (kapak yoksa temanın manzarası),
@@ -75,8 +70,6 @@ private fun softened(b: Bitmap): Bitmap? = runCatching {
 @Composable
 internal fun DawnMusic(onClose: () -> Unit) {
     val p by MediaHub.state.collectAsState()
-    val clip = rememberClip(p)
-    val showing = clip.videoId != null
     Box(Modifier.fillMaxSize()) {
         Backdrop(p?.art)
         Column(Modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, bottom = 30.dp)) {
@@ -85,10 +78,9 @@ internal fun DawnMusic(onClose: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 RoundIconButton(PanoIcons.Close, "Kapat", onClose, Glass, Color.White, size = 72.dp, iconSize = 24.dp)
             }
-            Track(p, clip, Modifier.weight(1f).fillMaxWidth())
-            // Klip oynarken ilerleme YouTube'un kendi çubuğundadır; duraklamış şarkının çubuğu yanıltırdı.
-            p?.takeIf { it.radio == null && !showing }?.let { TrackProgress(it, Soft, Color.White.copy(alpha = 0.22f), Modifier.fillMaxWidth(), 20.sp) }
-            Controls(p, clip, Modifier.fillMaxWidth().padding(top = 16.dp))
+            Track(p, Modifier.weight(1f).fillMaxWidth())
+            p?.takeIf { it.radio == null }?.let { TrackProgress(it, Soft, Color.White.copy(alpha = 0.22f), Modifier.fillMaxWidth(), 20.sp) }
+            Controls(p, Modifier.fillMaxWidth().padding(top = 16.dp))
         }
     }
 }
@@ -114,22 +106,17 @@ private fun Backdrop(art: Bitmap?) {
 }
 
 @Composable
-private fun Track(p: NowPlaying?, clip: ClipState, modifier: Modifier) {
+private fun Track(p: NowPlaying?, modifier: Modifier) {
     val context = LocalContext.current
     val src = rememberLaunchSource()
     val skin = controlSkin()
     val open = Modifier.launchSource(src).clickable(role = Role.Button, onClickLabel = "Müzik uygulamasını aç") { Launch.music(context, p?.packageName, src.anchor()) }
     BoxWithConstraints(modifier) {
         val size = minOf(maxHeight - 48.dp, maxWidth * 0.40f)
-        // YouTube oynatıcının üstüne bir şey konmasına izin vermiyor: köşe yuvarlanmaz, düğmeler dışında kalır.
-        val clipWidth = minOf(maxWidth * 0.68f, (maxHeight - 40.dp) * (16f / 9f))
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             val art = p?.art
             // Kapak yoksa boş kutu çizilmez; radyoda yalnızca küçük bir simge durur.
-            if (clip.videoId != null) {
-                ClipPlayer(clip, Modifier.width(clipWidth).aspectRatio(16f / 9f))
-                Spacer(Modifier.width(36.dp))
-            } else if (art != null) {
+            if (art != null) {
                 val shape = RoundedCornerShape(24.dp)
                 Image(
                     art.asImageBitmap(), null, contentScale = ContentScale.Crop,
@@ -142,63 +129,37 @@ private fun Track(p: NowPlaying?, clip: ClipState, modifier: Modifier) {
                 }
                 Spacer(Modifier.width(32.dp))
             }
-            // Klip yanında sütun dar: "(feat. …)" ve "Remastered" yazılmaz, ad kesilmez.
-            val title = p?.displayTitle?.let { if (clip.videoId != null) ClipFinder.cleanTitle(it) else it } ?: "Müzik çalmıyor"
+            val title = p?.displayTitle ?: "Müzik çalmıyor"
             val subtitle = if (p == null) "Üstten bir kaynak seç ya da oynat'a dokun" else if (p.radio != null) p.displaySubtitle + " · Canlı yayın" else p.displaySubtitle
-            // Klip uyarısı çıkınca ad iki, sanatçı bir satıra iner: uyarı ilerleme çubuğuna dayanmaz.
-            val tight = clip.message != null
-            Column(Modifier.weight(1f)) {
             AnimatedContent(
-                title to subtitle, transitionSpec = { skin.textIn.togetherWith(skin.textOut) }, label = "parça",
+                title to subtitle, transitionSpec = { skin.textIn.togetherWith(skin.textOut) }, label = "parça", modifier = Modifier.weight(1f),
             ) { (t, s) ->
                 Column(Modifier.fillMaxWidth()) {
                     Text(
-                        t, color = Color.White, fontSize = if (tight) 38.sp else 46.sp, lineHeight = if (tight) 46.sp else 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp,
-                        maxLines = if (tight) 2 else 3, overflow = TextOverflow.Ellipsis,
+                        t, color = Color.White, fontSize = 46.sp, lineHeight = 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                     if (s.isNotBlank()) Text(
-                        s, color = Soft, fontSize = 26.sp, lineHeight = 34.sp, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
+                        s, color = Soft, fontSize = 26.sp, lineHeight = 34.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
                     )
                 }
-            }
-            if (p != null && p.radio == null) ClipButton(clip)
             }
         }
     }
 }
 
-/** Kapak ile klip arasında geçiş. Yalnızca araç P'deyken görünür. */
 @Composable
-private fun ClipButton(clip: ClipState) {
-    val vehicle by VehicleHub.state.collectAsState()
-    if (clipAllowed(vehicle, BuildConfig.DEBUG)) Row(
-        Modifier.padding(top = 26.dp).height(72.dp).clip(CircleShape).background(Glass).clickable(role = Role.Button) { clip.toggle() }.padding(horizontal = 28.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(if (clip.on) PanoIcons.Music else PanoIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(
-            if (clip.searching) "Klip aranıyor…" else if (clip.on) "Kapak" else "Klibi oynat",
-            color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-        )
-    }
-    clip.message?.let { Text(it, color = Soft, fontSize = 22.sp, lineHeight = 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp)) }
-}
-
-@Composable
-private fun Controls(p: NowPlaying?, clip: ClipState, modifier: Modifier) {
-    val showing = clip.videoId != null
-    val playing = if (showing) clip.playing else p?.isPlaying == true
+private fun Controls(p: NowPlaying?, modifier: Modifier) {
     val context = LocalContext.current
     val unit = if (p?.radio != null) " istasyon" else ""
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         if (p != null) RoundIconButton(PanoIcons.Previous, "Önceki$unit", { MediaHub.previous() }, Glass, Color.White, size = 96.dp, iconSize = 42.dp)
         Box(
             Modifier.size(120.dp).clip(CircleShape).background(Color.White)
-                .clickable(role = Role.Button) { if (showing) clip.playPause() else if (p != null) MediaHub.playPause() else Launch.music(context, null) }
-                .semantics { contentDescription = if (playing) "Duraklat" else "Oynat" },
+                .clickable(role = Role.Button) { if (p != null) MediaHub.playPause() else Launch.music(context, null) }
+                .semantics { contentDescription = if (p?.isPlaying == true) "Duraklat" else "Oynat" },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (playing) PanoIcons.Pause else PanoIcons.Play, null, tint = Color(0xFF0A1230), modifier = Modifier.size(50.dp)) }
+        ) { Icon(if (p?.isPlaying == true) PanoIcons.Pause else PanoIcons.Play, null, tint = Color(0xFF0A1230), modifier = Modifier.size(50.dp)) }
         if (p != null) RoundIconButton(PanoIcons.Next, "Sonraki$unit", { MediaHub.next() }, Glass, Color.White, size = 96.dp, iconSize = 42.dp)
     }
 }
