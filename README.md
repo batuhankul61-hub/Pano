@@ -52,4 +52,6 @@ Release imzası için proje kökünde `keystore.properties` gerekir (şablon: `k
 
 BYD veri yoluna erişim [ESMER-UI](https://github.com/akyuznet/ESMER-UI)'den (MIT) uyarlandı; lisans metni `vehicle/BydBus.kt` dosyasının başında.
 
+Klavyenin kelime listesi [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (OpenSubtitles 2018) verisinden türetildi; liste [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) lisanslıdır, ayrıntı `app/src/main/assets/klavye/LISANS.txt`.
+
 Pano BYD ile bağlantılı değildir.
