@@ -13,6 +13,8 @@ import app.pano.launcher.navigation.ClusterGuide
 import app.pano.launcher.navigation.ClusterNav
 import app.pano.launcher.navigation.NavHub
 import app.pano.launcher.navigation.PanoNav
+import app.pano.launcher.navigation.formatDistance
+import app.pano.launcher.navigation.formatDuration
 import app.pano.launcher.settings.Settings
 import app.pano.launcher.settings.ThemeMode
 import app.pano.launcher.settings.VisualTheme
@@ -168,7 +170,10 @@ object ClusterPackage {
             put("gunduz", day)
             // Yazı boyutu yüzdesi (100, 115, 130); eski paket okumaz.
             put("yazi", textPercent)
-            if (guide != null) put("yon", JSONObject().put("ok", guide.icon).put("mesafe", guide.distance.take(12)).put("yol", guide.road.take(60)))
+            if (guide != null) put("yon", JSONObject().put("ok", guide.icon).put("mesafe", guide.distance.take(12)).put("yol", guide.road.take(60)).apply {
+                // Yalnızca Pano'nun kendi rotasında bilinir; eski paket okumaz.
+                if (guide.remainingM != null && guide.remainingS != null) put("kalan", "${formatDistance(guide.remainingM)} · ${formatDuration(guide.remainingS)}")
+            })
             if (!title.isNullOrBlank()) put("muzik", JSONObject().put("ad", title.take(80)).put("kisi", artist.orEmpty().take(80)))
         }.toString()
 }

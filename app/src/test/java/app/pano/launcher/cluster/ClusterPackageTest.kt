@@ -50,4 +50,12 @@ class ClusterPackageTest {
         for (bad in listOf("", "{", """{"n":"17","te""", """{"tema":"HyperX"}""", """{"n":"17","tema":"Yok"}""", "x".repeat(300)))
             assertEquals(bad, null, ClusterPackage.parseChoice(bad))
     }
+
+    @Test fun `kalan yol ve süre yalnız bilinince gider`() {
+        fun yon(g: ClusterGuide) = JSONObject(ClusterPackage.json(1, "Cift", true, false, g, null, null)).getJSONObject("yon")
+        assertEquals("12 km · 18 dk", yon(ClusterGuide(3, "350 m", 350, "A", 12_300.0, 1_080.0)).getString("kalan"))
+        assertEquals("142 km · 1 sa 45 dk", yon(ClusterGuide(3, "350 m", 350, "A", 142_000.0, 6_300.0)).getString("kalan"))
+        assertFalse(yon(ClusterGuide(3, "350 m", 350, "A")).has("kalan"))
+        assertFalse(yon(ClusterGuide(3, "350 m", 350, "A", 12_300.0, null)).has("kalan"))
+    }
 }
