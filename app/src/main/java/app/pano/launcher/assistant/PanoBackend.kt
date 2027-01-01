@@ -105,7 +105,8 @@ class PanoBackend(private val context: Context) : AssistantBackend {
         } ?: return JSONObject().put("error", "Rota zamanında hesaplanamadı.")
         session.error?.let { return JSONObject().put("error", it) }
         val route = session.route ?: return JSONObject().put("error", "Rota bulunamadı.")
-        if (start) withContext(Dispatchers.Main) { PanoNav.start(context) }
+        // Başlatılmayacaksa kartı da açılır: önizlemenin Başlat ve Vazgeç düğmeleri orada.
+        withContext(Dispatchers.Main) { if (start) PanoNav.start(context) else app.pano.launcher.ui.AppSheet.openNav() }
         return JSONObject()
             .put("destination", place.name)
             .put("detail", place.detail)
