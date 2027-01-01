@@ -72,6 +72,7 @@ object RouteEngine {
     private const val TAG = "RouteEngine"
     private const val USER_AGENT = "Pano-launcher/1.0 (Android)"
     private const val PHOTON = "https://photon.komoot.io/api/"
+    private const val PHOTON_REVERSE = "https://photon.komoot.io/reverse"
     private const val NOMINATIM = "https://nominatim.openstreetmap.org/search"
     private const val VALHALLA = "https://valhalla1.openstreetmap.de/route"
     private const val TRACE_ATTRIBUTES = "https://valhalla1.openstreetmap.de/trace_attributes"
@@ -92,7 +93,7 @@ object RouteEngine {
      * Yer arar: yakın çevre ve ülke geneli aynı anda sorulur, sıra [PlaceRank]'ten gelir. Bütün dünyaya
      * yalnızca ikisinde de adı tutan yer yoksa bakılır. Photon yanıt vermezse bir dakika yoklanmaz ve
      * yalnızca kullanıcı aramayı kendisi başlattıysa ([submitted]) Nominatim'e sorulur: onun kullanım
-     * koşulları yazarken aramayı yasaklıyor.
+     * koşulları yazarken aramayı yasaklıyor. Tür adı ("eczane") yazıldıysa o türden en yakınlar gelir ([PlaceKind]).
      */
     suspend fun search(query: String, nearLat: Double?, nearLon: Double?, submitted: Boolean = true): SearchResult = withContext(Dispatchers.IO) {
         val q = query.trim()
@@ -100,6 +101,9 @@ object RouteEngine {
         // Türkiye dışındaysa ülke süzgeci yanlış olur; konum bilinmiyorsa Türkiye varsayılır.
         val inTurkey = nearLat == null || nearLon == null || (nearLat in 35.8..42.2 && nearLon in 25.6..44.9)
         if (SystemClock.elapsedRealtime() - photonDownAt >= PHOTON_REST_MS) {
+            val nearby = if (nearLat != null && nearLon != null) PlaceKind.of(q)?.let { nearest(it, nearLat, nearLon) } else null
+            // Çevrede o türden yer yoksa ya da istek başarısızsa adla aranır.
+            if (!nearby.isNullOrEmpty()) return@withContext SearchResult(nearby)
             photon(q, nearLat, nearLon, inTurkey)?.let { return@withContext SearchResult(it) }
             photonDownAt = SystemClock.elapsedRealtime()
         }
@@ -107,6 +111,24 @@ object RouteEngine {
         val hits = nominatim(q, nearLat, nearLon, inTurkey) ?: return@withContext SearchResult(emptyList(), down = true)
         val (near, far) = hits.partition { nearLat != null && nearLon != null && distanceM(nearLat, nearLon, it.place.lat, it.place.lon) < NEAR_KM * 1000 }
         SearchResult(PlaceRank.merge(q, near, far, lat = nearLat, lon = nearLon))
+    }
+
+    /** [kind] türünden en yakın yerler (Photon ters arama, tür süzgeçli: konuma en yakından başlar). Hatada null. */
+    private fun nearest(kind: PlaceKind, lat: Double, lon: Double): List<Place>? = runCatching {
+        val tags = kind.tags.joinToString("") { "&osm_tag=$it" }
+        parseKind(get("$PHOTON_REVERSE?lat=$lat&lon=$lon&radius=${NEAR_KM.toInt()}&limit=$NEAR_LIMIT$tags"), kind, lat, lon)
+    }.onFailure { Log.w(TAG, "tür araması: $it") }.getOrNull()
+
+    internal fun parseKind(text: String, kind: PlaceKind, lat: Double, lon: Double): List<Place> {
+        val features = JSONObject(text).getJSONArray("features")
+        val places = (0 until features.length()).mapNotNull { i ->
+            val f = features.getJSONObject(i)
+            val p = f.getJSONObject("properties")
+            // Adsız yerde sokak adı ad yerine geçmesin: "İmran Öktem Caddesi" eczane olduğunu söylemiyor.
+            if (p.optStringOrNull("name") == null) p.put("name", kind.label)
+            parsePlace(f)
+        }
+        return kind.nearest(places, lat, lon, PlaceRank.MAX_RESULTS)
     }
 
     /** Photon hiç yanıt vermediyse null. */
@@ -180,7 +202,7 @@ object RouteEngine {
      */
     suspend fun reverse(lat: Double, lon: Double): Place? = withContext(Dispatchers.IO) {
         runCatching {
-            val json = JSONObject(get("https://photon.komoot.io/reverse?lat=$lat&lon=$lon&limit=1"))
+            val json = JSONObject(get("$PHOTON_REVERSE?lat=$lat&lon=$lon&limit=1"))
             val features = json.getJSONArray("features")
             // Rota kartta adı yazan yere gider (Photon'un koordinatı). Basılan noktayı kullanmak
             // suya ya da yolsuz alana basınca anlamsız rotalar üretiyordu (Boğaz'dan Bursa'ya dolaşma).

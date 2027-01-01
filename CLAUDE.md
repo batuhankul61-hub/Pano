@@ -83,7 +83,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 - `ui/KeyboardGap.kt`: BYD klavyesi gizli alt çubuğa 60 px yer bırakıp havada duruyor (yeri sistemin, değiştirilemez); klavye açıkken o şerit klavye rengiyle kapatılır.
 - `update/Restart.kt`: uygulama içinden başlatılan güncelleme bitince Pano kendini yeniden açar (`MY_PACKAGE_REPLACED`; SYSTEM_ALERT_WINDOW ister, **araçta denenmedi**, BYD yayını engelleyebilir); Ayarlar › Güncelleme'de "Pano'yu yeniden başlat" düğmesi.
 - Yer araması (`RouteEngine.search`): Photon (yakın 60 km + ülke; sıra `PlaceRank`); Photon uzaklığa göre sıralamaz, bu yüzden yakın aramada 20 sonuç istenir ve aynı adlılar `PlaceRank`'te yakından uzağa dizilir (gerçek sonuçla denendi, 01.01.2027); çok istekte bağlantıyı reddediyor, denemeyi az sorguyla yap. O kapalıyken yalnızca Ara tuşuyla / asistanla Nominatim'e sorulur; Nominatim'e yazarken istek atma (kullanım koşulu).
-- `navigation/PanoNav.kt` + `RouteEngine.kt`: Pano'nun kendi navigasyonu (Photon arama, FOSSGIS Valhalla Türkçe rota, ilerleme, yeniden rota, TTS).
+- `navigation/PanoNav.kt` + `RouteEngine.kt`: Pano'nun kendi navigasyonu (Photon arama, FOSSGIS Valhalla Türkçe rota, ilerleme, yeniden rota, TTS). Yalnızca tür adı yazılırsa ("eczane", "en yakın benzinlik"; `PlaceKind.kt`) adla değil Photon `reverse` + `osm_tag` ile en yakınlar sorulur; yeni tür oraya eklenir.
 
 ## Kurallar
 

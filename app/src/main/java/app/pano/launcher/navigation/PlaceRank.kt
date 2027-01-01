@@ -13,7 +13,7 @@ internal data class PlaceHit(val place: Place, val isCity: Boolean, val region: 
  * yalnızca aynı adı taşıyanlar (marketin şubeleri) kendi aralarında yakından uzağa dizilir.
  */
 internal object PlaceRank {
-    private const val MAX_RESULTS = 10
+    const val MAX_RESULTS = 10
 
     /** Yakındakiler bu kadar satırı geçemez: çok sonuçlu aramada ("ala") uzaktaki şehirler de listede kalsın. */
     private const val MAX_NEAR = 8
@@ -108,7 +108,7 @@ internal object PlaceRank {
         return row.min()
     }
 
-    private fun words(s: String) = normalize(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    fun words(s: String) = normalize(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
     /** Türkçe harfler sadeleşir: "Şişli", "sisli" ve "SİSLİ" aynı sayılır. */
     fun normalize(s: String): String =
