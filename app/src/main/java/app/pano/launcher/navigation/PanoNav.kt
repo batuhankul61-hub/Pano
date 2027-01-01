@@ -129,6 +129,9 @@ object PanoNav {
         offRouteCount = 0
     }
 
+    /** "Nereye?" kartı kapandı: başlatılmamış rota silinir, süren yönlendirmeye dokunulmaz. */
+    fun closePreview() { if (_state.value?.phase == NavPhase.Preview) stop() }
+
     private fun requestRoute(place: Place, keepPhase: NavPhase) {
         val from = lastLocation
         if (from == null) {

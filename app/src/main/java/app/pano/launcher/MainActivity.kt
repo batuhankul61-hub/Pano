@@ -167,7 +167,8 @@ fun PanoApp(screen: Screen, onNavigate: (Screen) -> Unit) {
     val climate = remember { app.pano.launcher.vehicle.ClimateStore.load(context) }
 
     // Launcher olduğumuz için geri tuşu uygulamadan çıkmaz, ana sayfaya döner.
-    BackHandler { onNavigate(Screen.Home) }
+    // Geri: açık kartı da ("Nereye?", müzik, telefon, hızlı ayarlar) kapatır.
+    BackHandler { app.pano.launcher.ui.AppSheet.close(); onNavigate(Screen.Home) }
 
     // Harita tüm ekranlar arasında paylaşılıyor; geçişlerde yeniden yüklenmiyor.
     app.pano.launcher.ui.ProvideMapHolder {

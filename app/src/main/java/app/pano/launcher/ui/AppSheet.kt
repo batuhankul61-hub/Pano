@@ -1,5 +1,6 @@
 package app.pano.launcher.ui
 
+import app.pano.launcher.navigation.PanoNav
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,8 +21,16 @@ object AppSheet {
         private set
 
     /** Sağ ekranda Pano navigasyonunun "Nereye?" ekranı (arama, rota önizleme) açık mı. */
-    var nav by mutableStateOf(false)
-        private set
+    private val navOpen = mutableStateOf(false)
+    var nav: Boolean
+        get() = navOpen.value
+        private set(open) {
+            val closed = navOpen.value && !open
+            navOpen.value = open
+            // Başlatılmamış rota kartıyla birlikte kapanır; yoksa Şafak'ta ana ekran yerine boş harita kalıyordu.
+            if (closed) onNavClosed()
+        }
+    internal var onNavClosed: () -> Unit = { PanoNav.closePreview() }
 
     /** Pano'nun kendi telefon kartı (Ufuk) açık mı. */
     var phone by mutableStateOf(false)
