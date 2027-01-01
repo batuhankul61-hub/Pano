@@ -301,6 +301,8 @@ private fun CarSection() {
         Divider()
         ClusterGuidanceSetting()
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (remember { app.pano.launcher.system.BydCallHide.installed(context) }) Group("Telefon") { HideBydCallSetting() }
     // Kapı kilidi, koltuk ve direksiyon ısıtma: yalnızca araçtan okunabiliyorsa çizilir.
     QuickSettingsScreen(scroll = false, part = QuickPart.Vehicle, onClose = {})
     Group("Geliştirici") { DeveloperSettings() }
@@ -625,6 +627,28 @@ private fun ClusterZoomSetting() {
         )
         Button(PanoIcons.Plus, "Göstergedeki haritayı büyüt", 1)
     }
+}
+
+/** Görüşmede yalnız Pano'nun kartı (`system/BydCallHide.kt`). */
+@Composable
+private fun HideBydCallSetting() {
+    val on = LocalStyle.current.hideBydCall
+    val (answered, ended) = app.pano.launcher.system.BydCallHide.proven.collectAsState().value
+    val ownNames by app.pano.launcher.system.BydCallHide.ownNames.collectAsState()
+    val note by app.pano.launcher.system.BydCallHide.note.collectAsState()
+    SwitchRowSetting(
+        "Aramada BYD penceresini gizle",
+        when {
+            !on -> "Görüşmede yalnızca Pano'nun kartı görünür"
+            !answered && !ended -> "Önce bir aramayı Pano'nun kartından cevapla ve kapat; sonraki aramadan itibaren gizlenir"
+            !answered -> "Önce bir aramayı Pano'nun kartından cevapla; sonraki aramadan itibaren gizlenir"
+            !ended -> "Önce bir görüşmeyi Pano'nun kartından kapat; sonraki aramadan itibaren gizlenir"
+            else -> (note ?: "Hazır: sonraki aramada gizlenir") + if (ownNames) "" else ". Kişi adı BYD penceresinden geliyor; gizliyken yalnızca numara görünebilir"
+        },
+        on,
+        detail = "Araçta henüz denenmedi; ilk denemeyi park hâlinde yap. Kablosuz ADB açık olmalı. Kamera, geri vites ve acil çağrıda BYD'nin penceresi geri gelir. " +
+            "Pano kapanırsa ya da aramayı yönetemezse de geri gelir.",
+    ) { v -> Settings.update { it.copy(hideBydCall = v) } }
 }
 
 /** Göstergedeki haritanın kaynak yazısı. Kapatılsa da kaynaklar ve lisans bu satırda okunur; ana ekrandaki haritada yazı hep durur. */

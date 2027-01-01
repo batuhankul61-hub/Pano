@@ -142,8 +142,10 @@ object CallOverlay {
         service = s
         bydCalls = runCatching { s.packageManager.getPackageInfo(BYD, 0) }.isSuccess
         CallHub.init(s)
+        BydCallHide.attach(s)
         CallHub.screenAction = { action -> pressOnScreen(action) }
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { sc ->
+            sc.launch { combine(BydCallHide.state, BydCallHide.blocked) { a, b -> a to b }.collect { evaluate() } }
             sc.launch {
                 combine(CallHub.state, ForegroundApp.pkg) { c, _ -> c }.collect { c ->
                     val wasLive = call.value.let { it != null && it.phase != CallPhase.Ended }
@@ -159,6 +161,7 @@ object CallOverlay {
 
     fun detach() {
         scope?.cancel(); scope = null
+        BydCallHide.end()
         handler.removeCallbacksAndMessages(null)
         CallHub.screenAction = null
         removeWindow()
@@ -219,6 +222,7 @@ object CallOverlay {
         lastShrink = 0L
         gaveUpPushing = false
         pushes.clear()
+        BydCallHide.begin()
         handler.removeCallbacks(pollRunnable)
         handler.post(pollRunnable)
         // Arama etkinliği durumdan önce açılmış olabilir.
@@ -227,6 +231,7 @@ object CallOverlay {
     }
 
     private fun onCallGone() {
+        BydCallHide.end()
         handler.removeCallbacks(pollRunnable)
         callActivityFront = false
         pushPending = false
@@ -413,18 +418,23 @@ object CallOverlay {
         // BYD kartı henüz bulunmadıysa duracağı yer örtülür: BYD kartı bir an görünmez, Pano kartı da
         // sonradan yer değiştirmez. Arama bitince "Arama bitti" aynı yerde kısa kartla yazılır.
         val ended = c?.phase == CallPhase.Ended
-        val cover = if (ended) rememberedDialog() else dialogRect ?: rememberedDialog()
+        // BYD penceresi gizliyken örtülecek bir şey yok: kart kendi yerinde ve boyunda.
+        val free = BydCallHide.state.value != BydCallHide.State.Shown
+        val reserved = this.reserved || PanoSettings.state.value.hideBydCall && BydCallHide.blocked.value
+        val cover = if (free) null else if (ended) rememberedDialog() else dialogRect ?: rememberedDialog()
         val newMode = when {
             c == null || (reserved && !ended) -> Mode.None
             // Bitti: kartı çizen yer onu kısa süre "Arama bitti" ile gösterir.
             callActivityFront -> Mode.Full
             cover != null -> Mode.Cover
+            free -> Mode.Corner
             panoFront -> Mode.None
             else -> Mode.Corner
         }
         val (sw, sh) = screenSize()
         val k = scale()
-        val cardW = (CallCardWidth.value * k).toInt()
+        zoom.value = if (free && newMode == Mode.Corner) FREE_ZOOM else 1f
+        val cardW = (CallCardWidth.value * k * zoom.value).toInt()
         val margin = (24 * k).toInt()
         val newRect = when (newMode) {
             Mode.Full -> Rect(0, 0, sw, sh)
@@ -463,6 +473,9 @@ object CallOverlay {
     }
 
     private val full = mutableStateOf(false)
+    /** BYD penceresi gizliyken kart biraz büyür: düğmelere sürerken daha kolay basılır. */
+    private const val FREE_ZOOM = 1.15f
+    private val zoom = mutableStateOf(1f)
 
     private fun showWindow(s: AccessibilityService) {
         val wm = s.getSystemService(WindowManager::class.java) ?: return
@@ -478,7 +491,7 @@ object CallOverlay {
             setViewTreeSavedStateRegistryOwner(o)
             setContent {
                 PanoTheme(PanoSettings.state.value) {
-                    CompositionLocalProvider(LocalDensity provides Density(k, 1f)) {
+                    CompositionLocalProvider(LocalDensity provides Density(k * zoom.value, 1f)) {
                         val info = call.value ?: return@CompositionLocalProvider
                         if (full.value) {
                             // BYD'nin tam ekran arama ekranını örter: Pano zemini, ortada kart.

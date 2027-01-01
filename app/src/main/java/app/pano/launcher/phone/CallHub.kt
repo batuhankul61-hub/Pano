@@ -14,6 +14,7 @@ import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import android.util.Log
+import app.pano.launcher.system.BydCallHide
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,6 +63,28 @@ object CallHub {
 
     /** BYD penceresindeki düğmeye basan yedek yol (CallOverlay kurar). */
     var screenAction: ((Action) -> Boolean)? = null
+
+    /** Eylem Pano'nun kendi yolundan işe yaradı mı (`system/BydCallHide.kt` buna göre BYD penceresini gizler). */
+    private val proof = CallProof()
+    private val proofCheck = Runnable { checkProof() }
+
+    private fun sent(action: Action) {
+        proof.ask(action, SystemClock.elapsedRealtime())
+        main.removeCallbacks(proofCheck)
+        main.postDelayed(proofCheck, CallProof.WAIT_MS + 100)
+    }
+
+    private fun checkProof() {
+        proof.check(_state.value?.phase, SystemClock.elapsedRealtime())?.let { (a, r) -> BydCallHide.onProof(a, r == CallProof.Result.Worked) }
+    }
+
+    /** Son çare: BYD penceresindeki düğme. Pencere gizliyse önce geri getirilir, sonra basılır. */
+    private fun pressOnByd(action: Action): Boolean {
+        if (BydCallHide.state.value == BydCallHide.State.Shown) return screenAction?.invoke(action) == true
+        BydCallHide.onProof(action, false)
+        main.postDelayed({ screenAction?.invoke(action) }, 800)
+        return true
+    }
 
     private val clearEnded = Runnable { if (live() == null) { _state.value = null; last = null } }
     private val poll = object : Runnable {
@@ -154,6 +177,9 @@ object CallHub {
         val base = live()
         if (base == null) {
             val prev = last
+            // Ad yalnızca BYD'nin penceresinde mi yazıyordu: pencere gizlenince numara kalır, ayar satırı bunu söyler.
+            val onByd = screen?.name?.takeIf { n -> n.any { it.isLetter() } }
+            if (onByd != null && prev?.number != null) BydCallHide.onNames(own = names[PhoneBook.digits(prev.number)] != null)
             screen = null
             activeSince = null; activeKey = null
             if (prev != null && prev.phase != CallPhase.Ended) {
@@ -162,6 +188,7 @@ object CallHub {
                 endedAt = SystemClock.elapsedRealtime()
                 _state.value = prev.copy(phase = CallPhase.Ended, endedAt = endedAt)
                 last = _state.value
+                checkProof()
                 main.removeCallbacks(clearEnded)
                 main.postDelayed(clearEnded, ENDED_MS)
             }
@@ -197,6 +224,7 @@ object CallHub {
             _state.value = info
         }
         last = info
+        checkProof()
         main.removeCallbacks(poll)
         main.postDelayed(poll, 1000)
     }
@@ -226,27 +254,28 @@ object CallHub {
 
     @SuppressLint("MissingPermission")
     fun answer() {
-        val ok = PanoInCallService.instance?.answer() == true ||
+        val own = PanoInCallService.instance?.answer() == true ||
             HfpClient.accept() ||
-            (app?.let { canAnswerCalls(it) } == true && runCatching { telecom()?.acceptRingingCall(); true }.getOrDefault(false)) ||
-            screenAction?.invoke(Action.Answer) == true
+            (app?.let { canAnswerCalls(it) } == true && runCatching { telecom()?.acceptRingingCall(); true }.getOrDefault(false))
+        if (own) sent(Action.Answer)
+        val ok = own || pressOnByd(Action.Answer)
         Log.i(TAG, "cevapla → $ok")
     }
 
     @SuppressLint("MissingPermission")
     fun reject() {
-        val ok = PanoInCallService.instance?.reject() == true ||
-            HfpClient.reject() ||
-            endCallTelecom() ||
-            screenAction?.invoke(Action.Reject) == true
+        val own = PanoInCallService.instance?.reject() == true || HfpClient.reject() || endCallTelecom()
+        if (own) sent(Action.Reject)
+        val ok = own || pressOnByd(Action.Reject)
         Log.i(TAG, "reddet → $ok")
     }
 
     fun hangUp() {
-        val ok = PanoInCallService.instance?.hangUp() == true ||
+        val own = PanoInCallService.instance?.hangUp() == true ||
             (hfpCall != null && HfpClient.terminate(hfpCall)) ||
-            endCallTelecom() ||
-            screenAction?.invoke(Action.HangUp) == true
+            endCallTelecom()
+        if (own) sent(Action.HangUp)
+        val ok = own || pressOnByd(Action.HangUp)
         Log.i(TAG, "kapat → $ok")
     }
 

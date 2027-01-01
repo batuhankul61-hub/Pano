@@ -101,6 +101,8 @@ data class StyleSettings(
     val clusterZoom: Int = 0,
     /** Göstergedeki haritada kaynak yazısı (© OpenStreetMap…). Pano herkese açık dağıtıldığı için varsayılan açık; kişisel araçta kapatılabilir. */
     val clusterCredit: Boolean = true,
+    /** Görüşmede BYD'nin arama penceresi gizlensin (`system/BydCallHide.kt`). Araçta denenmedi; varsayılan kapalı. */
+    val hideBydCall: Boolean = false,
     /** Pano'da rota başlayınca göstergeye harita gelsin, bitince gitsin (`cluster/ClusterRoute.kt`). Araçta denenmedi; varsayılan kapalı. */
     val clusterMapOnRoute: Boolean = false,
     /** Akşam, araç park hâlindeyken batarya bu yüzdenin altındaysa uyar (`vehicle/ChargeReminder.kt`). */
@@ -156,6 +158,7 @@ object Settings {
             clusterGuidance = p.getBoolean("clusterGuidance", d.clusterGuidance),
             clusterZoom = p.getInt("clusterZoom", d.clusterZoom),
             clusterCredit = p.getBoolean("clusterCredit", d.clusterCredit),
+            hideBydCall = p.getBoolean("hideBydCall", d.hideBydCall),
             clusterMapOnRoute = p.getBoolean("clusterMapOnRoute", d.clusterMapOnRoute),
             chargeReminder = p.getBoolean("chargeReminder", d.chargeReminder),
             chargeReminderPercent = p.getInt("chargeReminderPercent", d.chargeReminderPercent),
@@ -184,6 +187,7 @@ object Settings {
             ?.putBoolean("clusterGuidance", s.clusterGuidance)
             ?.putInt("clusterZoom", s.clusterZoom)
             ?.putBoolean("clusterCredit", s.clusterCredit)
+            ?.putBoolean("hideBydCall", s.hideBydCall)
             ?.putBoolean("clusterMapOnRoute", s.clusterMapOnRoute)
             ?.putBoolean("chargeReminder", s.chargeReminder)
             ?.putInt("chargeReminderPercent", s.chargeReminderPercent)
