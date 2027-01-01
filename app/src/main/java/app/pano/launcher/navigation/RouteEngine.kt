@@ -79,6 +79,9 @@ object RouteEngine {
     /** Yakın çevre: konumun her yönünde bu kadar. */
     private const val NEAR_KM = 60.0
 
+    /** Photon'un sırası uzaklığa göre değil: 8 sonuçta 2,4 km'deki market yoktu, 12 km'deki ilk sıradaydı. */
+    private const val NEAR_LIMIT = 20
+
     /** [down]: yazarken aranan sunucu (Photon) yanıt vermiyor; [submitted] aramayla yedeğe sorulabilir. */
     class SearchResult(val places: List<Place>, val down: Boolean = false)
 
@@ -103,14 +106,14 @@ object RouteEngine {
         if (!submitted) return@withContext SearchResult(emptyList(), down = true)
         val hits = nominatim(q, nearLat, nearLon, inTurkey) ?: return@withContext SearchResult(emptyList(), down = true)
         val (near, far) = hits.partition { nearLat != null && nearLon != null && distanceM(nearLat, nearLon, it.place.lat, it.place.lon) < NEAR_KM * 1000 }
-        SearchResult(PlaceRank.merge(q, near, far))
+        SearchResult(PlaceRank.merge(q, near, far, lat = nearLat, lon = nearLon))
     }
 
     /** Photon hiç yanıt vermediyse null. */
     private suspend fun photon(q: String, nearLat: Double?, nearLon: Double?, inTurkey: Boolean): List<Place>? = coroutineScope {
         val bias = if (nearLat != null && nearLon != null) "&lat=$nearLat&lon=$nearLon" else ""
         val turkey = if (inTurkey) "&countrycode=TR" else ""
-        val near = async { if (nearLat != null && nearLon != null) fetchPlaces(q, bias + "&bbox=" + nearBox(nearLat, nearLon) + turkey) else emptyList() }
+        val near = async { if (nearLat != null && nearLon != null) fetchPlaces(q, bias + "&bbox=" + nearBox(nearLat, nearLon) + turkey, NEAR_LIMIT) else emptyList() }
         // Yüksek ölçek şehirleri öne çıkarır; yoksa İstanbul'da "ankara" yalnızca sokak adı buluyordu.
         val country = async { if (inTurkey) fetchPlaces(q, "$bias$turkey&location_bias_scale=0.8") else emptyList() }
         val nearHits = near.await()
@@ -120,7 +123,7 @@ object RouteEngine {
         val failed = nearHits == null || countryHits == null
         if (failed && found.isEmpty()) return@coroutineScope null
         val world = if (!failed && found.none { PlaceRank.matches(q, it) }) fetchPlaces(q, bias) else null
-        PlaceRank.merge(q, nearHits.orEmpty(), countryHits.orEmpty(), world.orEmpty())
+        PlaceRank.merge(q, nearHits.orEmpty(), countryHits.orEmpty(), world.orEmpty(), nearLat, nearLon)
     }
 
     /** Yedek arama (OpenStreetMap Nominatim). Kelimelerin tam yazılmasını ister. Hatada null. */
@@ -152,16 +155,24 @@ object RouteEngine {
     }
 
     /** Ağ ya da sunucu hatasında null. */
-    private fun fetchPlaces(q: String, params: String): List<PlaceHit>? = runCatching {
-        val features = JSONObject(get("$PHOTON?q=${URLEncoder.encode(q, "UTF-8")}&limit=8$params")).getJSONArray("features")
-        (0 until features.length()).mapNotNull { i ->
+    private fun fetchPlaces(q: String, params: String, limit: Int = 8): List<PlaceHit>? = runCatching {
+        parsePhoton(get("$PHOTON?q=${URLEncoder.encode(q, "UTF-8")}&limit=$limit$params"))
+    }.onFailure { Log.w(TAG, "arama: $it") }.getOrNull()
+
+    /** Raylı hat çizgileri ("M1A … Metro Hattı") gidilecek yer değildir; durak ve istasyonlar kalır. */
+    private val TRACKS = setOf("rail", "subway", "light_rail", "tram", "monorail", "narrow_gauge")
+
+    internal fun parsePhoton(text: String): List<PlaceHit> {
+        val features = JSONObject(text).getJSONArray("features")
+        return (0 until features.length()).mapNotNull { i ->
             val f = features.getJSONObject(i)
             val p = f.getJSONObject("properties")
+            if (p.optString("osm_key") == "railway" && p.optString("osm_value") in TRACKS) return@mapNotNull null
             val city = p.optString("osm_key") == "place" && p.optString("osm_value") in setOf("city", "town", "province")
             val region = listOfNotNull(p.optStringOrNull("county"), p.optStringOrNull("state")).joinToString(" ")
             parsePlace(f)?.let { PlaceHit(it, city, region) }
         }
-    }.onFailure { Log.w(TAG, "arama: $it") }.getOrNull()
+    }
 
     /**
      * Haritada seçilen noktanın adı (Photon ters arama). Ad bulunamazsa ya da ağ yoksa null;
@@ -182,11 +193,14 @@ object RouteEngine {
         val c = f.getJSONObject("geometry").getJSONArray("coordinates")
         val street = listOfNotNull(p.optStringOrNull("street"), p.optStringOrNull("housenumber")).joinToString(" ").ifBlank { null }
         val name = p.optStringOrNull("name") ?: street ?: return null
-        val detail = listOfNotNull(
+        val parts = listOfNotNull(
             street.takeIf { it != name },
             p.optStringOrNull("district") ?: p.optStringOrNull("locality"),
             p.optStringOrNull("city") ?: p.optStringOrNull("county"),
-        ).distinct().joinToString(", ")
+        ).distinct()
+        // Kısa adrese il de yazılır: "Bodrum" boş, "Kadıköy, Haymana" hangi ilde belirsiz kalıyordu.
+        val province = p.optStringOrNull("state").takeIf { parts.size < 2 && it != name }
+        val detail = (parts + listOfNotNull(province)).distinct().joinToString(", ")
         return Place(name, detail, c.getDouble(1), c.getDouble(0))
     }
 
