@@ -186,8 +186,10 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: I
         if (!mapOnly) ClusterSkin(theme, data, colors)
         // OpenStreetMap lisansı gereği veri kaynağı görünür kalmalı.
         val credit = "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
-        Text(credit, color = Color(0xB3FFFFFF), fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.End,
-            modifier = Modifier.offset((SAFE_END - 268 + if (mapOnly) 28 else 0).dp, (frame.bottom - 18).dp).width(260.dp))
+        // Gösterge paketinde harita iki yandaki kadranların arasında kalıyor: yazı ortada, aracın hemen altında
+        // durur. Sağda kadran örtüyordu, daha aşağıda (y 340'tan sonra) paket haritayı karartıyor.
+        Text(credit, color = Color(0xB3FFFFFF), fontSize = 10.sp, lineHeight = 12.sp, textAlign = if (mapOnly) TextAlign.Center else TextAlign.End,
+            modifier = Modifier.offset((if (mapOnly) (frame.left + frame.right) / 2 - 130 else SAFE_END - 268).dp, (frame.bottom - if (mapOnly) 44 else 18).dp).width(260.dp))
         // Göstergeyi kapatmayan ikaz (tanınmayan kod): her temada aynı yerde, okunur zeminde tek satır.
         val note = if (liveSpeed) notices.firstOrNull()?.let { if (notices.size > 1) "${it.label} (+${notices.size - 1})" else it.label } else null
         if (!mapOnly) when {
