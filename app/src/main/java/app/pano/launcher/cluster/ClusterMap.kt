@@ -79,7 +79,10 @@ object ClusterMap {
     /** Araç kapanışı bu aralıkla yoklanır; BYD, uykudan ~0,7 sn sonra Pano'yu durduruyor. */
     private const val POWER_MS = 100L
     /** Kendiliğinden açmadan önce koşullar kesintisiz bu kadar sağlanmalı (kontak açılırken ikazlar kısa süre yanar). */
-    private const val SETTLE_MS = 5_000L
+    internal const val SETTLE_MS = 5_000L
+    /** Pano'nun göstergedeki haritası bu süreden önce hazırsa beklenmez (çoğu zaman önbellekten hemen gelir). */
+    private const val MAP_MS = 3_000L
+    private const val QUICK_MS = 100L
     /** Araç açıldıktan sonra koşullar bu sürede sağlanmazsa vazgeçilir. */
     private const val RESUME_MS = 60_000L
     private const val RESUME_TRIES = 3
@@ -140,6 +143,11 @@ object ClusterMap {
     internal val notices: StateFlow<List<BydWarnings.Signal>> = _notices.asStateFlow()
     @Volatile private var warningsRead: Boolean? = null
     @Volatile private var warningsAt = 0L
+    /** Başarılı ikaz okuması sayısı; [WARN_READS] olmadan "uyarı yok" denmez. */
+    @Volatile private var warningReads = 0
+    /** Göstergedeki harita çizildi mi ([mapReady]). */
+    private var mapDrawn = false
+    private var askedAt = 0L
     /** İkaz sinyalleri şu an okunuyor mu (null = henüz bakılmadı); takılan okuma da "okunmuyor" sayılır. */
     private val warningsReadable: Boolean?
         get() = warningsRead?.let { it && !readingLost(SystemClock.elapsedRealtime(), warningsAt) }
@@ -149,6 +157,7 @@ object ClusterMap {
         if (_status.value.phase != Phase.Off) return
         prepare(context)
         memory?.forRoute = false
+        askedAt = SystemClock.elapsedRealtime()
         VehicleHub.start(context)
         startWatchers(context.applicationContext)
         begin()
@@ -164,7 +173,8 @@ object ClusterMap {
         prepare(context)
         memory?.forRoute = true
         VehicleHub.start(context)
-        waitForCar(context.applicationContext)
+        // Araç zaten açık ve kullanılıyor: ikazların kontak açılışındaki gibi durulması beklenmez.
+        waitForCar(context.applicationContext, carRunning = true)
     }
 
     private fun prepare(context: Context) {
@@ -176,6 +186,7 @@ object ClusterMap {
         stopReason = null
         stopByUser = false
         shown = false
+        mapDrawn = false
         sent.clear()
         _replies.value = emptyMap()
         token = SystemClock.elapsedRealtime().toString(36)
@@ -211,14 +222,17 @@ object ClusterMap {
     }
 
     /** Aracın açılmasını ve güvenlik koşullarını bekler, sonra haritayı açar. Göstergeye dokunulmadan olan hatalarda yeniden dener. */
-    private fun waitForCar(app: Context) {
+    private fun waitForCar(app: Context, carRunning: Boolean = false) {
+        askedAt = SystemClock.elapsedRealtime()
         resuming?.cancel()
         _status.value = Status(Phase.Waiting)
         resuming = scope.launch {
             var tries = 0
+            var running = carRunning
             while (true) {
                 _status.value = Status(Phase.Waiting)
-                awaitSafeCar(app)?.let { giveUp(it); return@launch }
+                awaitSafeCar(app, running)?.let { giveUp(it); return@launch }
+                running = false // yeniden denemede ve araç kapanıp açıldıktan sonra uzun gözlem
                 begin()
                 // Oturum ayrı işte: kapatma isteği onu yarıda kesmesin, geri dönüş her zaman tamamlansın.
                 val end = scope.async { session() }.await()
@@ -238,13 +252,21 @@ object ClusterMap {
         _status.value = Status(message = "Kendiliğinden açılmadı: $why. Elle açabilirsin.")
     }
 
-    /** Koşullar [SETTLE_MS] boyunca kesintisiz sağlanınca null; araç açıkken [RESUME_MS] içinde sağlanmazsa nedeni. */
-    private suspend fun awaitSafeCar(app: Context): String? {
+    /**
+     * Koşullar kesintisiz bu kadar sağlanmalı: araç yeni açıldıysa [SETTLE_MS]. Araç zaten çalışırken hız ve iki temiz ikaz
+     * okuması yeter; elle açmada da aynısı aranır ([awaitVehicle]).
+     */
+    internal fun settleMs(carRunning: Boolean, slept: Boolean) = if (carRunning && !slept) 0L else SETTLE_MS
+
+    /** Koşullar [settleMs] boyunca kesintisiz sağlanınca null; araç açıkken [RESUME_MS] içinde sağlanmazsa nedeni. */
+    private suspend fun awaitSafeCar(app: Context, carRunning: Boolean): String? {
+        var slept = false
         var awakeAt: Long? = null
         var goodAt: Long? = null
         while (true) {
             val now = SystemClock.elapsedRealtime()
             if (!awake()) {
+                slept = true
                 if (awakeAt != null) stopWatchers()
                 awakeAt = null
                 goodAt = null
@@ -256,12 +278,12 @@ object ClusterMap {
             val why = blocker(readingLost(now, speedAt), warningsReadable, warnings.firstOrNull()?.detail)
             if (why == null) {
                 val good = goodAt ?: now.also { goodAt = it }
-                if (now - good >= SETTLE_MS) return null
+                if (warningReads >= WARN_READS && now - good >= settleMs(carRunning, slept)) return null
             } else {
                 goodAt = null
                 if (now - since >= RESUME_MS) return why
             }
-            delay(CHECK_MS)
+            delay(if (settleMs(carRunning, slept) == 0L) QUICK_MS else CHECK_MS)
         }
     }
 
@@ -286,6 +308,7 @@ object ClusterMap {
         warnings = emptyList()
         _notices.value = emptyList()
         warningsRead = null
+        warningReads = 0
         watchers = listOf(
             scope.launch(Dispatchers.IO) {
                 BydBus.init(app)
@@ -318,6 +341,7 @@ object ClusterMap {
                         last = r
                         warningsAt = SystemClock.elapsedRealtime()
                         warningsRead = r.readable
+                        warningReads++
                     }
                     delay(WARN_MS)
                 }
@@ -355,11 +379,19 @@ object ClusterMap {
 
     internal fun detach(a: ClusterActivity) { if (activity === a) activity = null }
 
+    /** [ClusterScreen]: göstergedeki haritanın stili yüklendi. Ana iş parçacığından çağrılır. */
+    internal fun mapReady() { if (!mapDrawn) { mapDrawn = true; step("harita hazır") } }
+
+    /** Açılışın hangi adımda ne kadar sürdüğü, istekten itibaren (araçta logcat'ten okunur). */
+    private fun step(what: String) { Log.i(TAG, "$what: ${SystemClock.elapsedRealtime() - askedAt} ms") }
+
     private suspend fun session(): End {
         var switched = false
         var safety = false
         val reason = try {
+            step("araç uygun")
             shell = withContext(Dispatchers.IO) { AdbShell.connect(approvalMs = 30_000) }
+            step("bağlandı")
             awaitVehicle()
             requireSafe()
             unsupported(sh(PROBE, 8_000))?.let { throw Stop(it) }
@@ -371,7 +403,8 @@ object ClusterMap {
             if (existing != null) {
                 openScreen(existing)
                 if (!hold(8_000) { activity != null }) throw Stop("Harita ekranı açılamadı; göstergeye dokunulmadı.")
-                hold(3_000) // harita yüklensin
+                step("ekran açıldı")
+                hold(MAP_MS, screen = true) { mapDrawn }
             }
             requireSafe()
             switched = true
@@ -388,6 +421,7 @@ object ClusterMap {
             memory?.shown()
             shown = true
             beat()
+            step("göstergede")
             _status.value = shownStatus()
             hold(null)
             "Kapatıldı"
@@ -435,10 +469,10 @@ object ClusterMap {
         }
     }
 
-    /** [ms] boyunca (null = süresiz) güvenlik koşullarını izler ve işaret gönderir. [done] gerçekleşirse true. */
-    private suspend fun hold(ms: Long?, done: (() -> Boolean)? = null): Boolean {
+    /** [ms] boyunca (null = süresiz) güvenlik koşullarını izler ve işaret gönderir. [done] gerçekleşirse true. [screen]: Pano ekranı kapanırsa oturum biter. */
+    private suspend fun hold(ms: Long?, screen: Boolean = false, done: (() -> Boolean)? = null): Boolean {
         val end = ms?.let { SystemClock.elapsedRealtime() + it }
-        val needsScreen = done == null
+        val needsScreen = screen || done == null
         while (true) {
             requireSafe()
             if (needsScreen && activity == null) throw Stop("Harita ekranı kapandı")
@@ -448,7 +482,7 @@ object ClusterMap {
             if (SystemClock.elapsedRealtime() - beatAt >= if (shown) SHOWN_BEAT_MS else BEAT_MS) beat()
             val left = end?.let { it - SystemClock.elapsedRealtime() } ?: CHECK_MS
             if (left <= 0) return false
-            delay(minOf(CHECK_MS, left))
+            delay(minOf(if (done != null) QUICK_MS else CHECK_MS, left))
         }
     }
 
@@ -469,7 +503,7 @@ object ClusterMap {
     /** Göstergeye geçmeden önce: hız araçtan okunuyor ve ikaz sinyallerine en az [WARN_READS] kez bakıldı mı. */
     private suspend fun awaitVehicle() {
         val end = SystemClock.elapsedRealtime() + SPEED_LOST_MS
-        while (speedAt == 0L || warningsReadable == null) {
+        while (speedAt == 0L || warningReads < WARN_READS) {
             stopReason?.let { throw Stop(it) }
             if (SystemClock.elapsedRealtime() >= end) {
                 if (speedAt == 0L) throw Stop("Hız araçtan okunamıyor. Göstergeye dokunulmadı.")
@@ -477,7 +511,6 @@ object ClusterMap {
             }
             delay(100)
         }
-        delay(WARN_MS * WARN_READS)
     }
 
     private fun shownStatus() =
@@ -602,7 +635,7 @@ object ClusterMap {
     /**
      * Ayrı oturumda (setsid) çalışan bekçi: Pano'nun süreci ([pid]) yok olursa ya da işaret [MISSES] (harita göstergedeyken
      * [SHOWN_MISSES]) tur değişmezse aracın göstergesini iki kez getirir (geç kalan komuta karşı). "bitti" yazılırsa dokunmadan çıkar.
-     * Çıktısı boşa gider; yoksa ham ADB kanalı bekçi bitene kadar açık kalır. Gövdede tek tırnak kullanılamaz.
+     * Bekçi numarasını yazana kadar (en çok 20 tur) beklenir. Çıktısı boşa gider; yoksa ham ADB kanalı bekçi bitene kadar açık kalır. Gövdede tek tırnak kullanılamaz.
      */
     internal fun guard(token: String, pid: Int): String {
         val f = file(token)
@@ -613,7 +646,7 @@ object ClusterMap {
             "if [ \"\$simdi\" = \"\$son\" ]; then bos=\$((bos+1)); else bos=0; son=\$simdi; fi; " +
             "case \"\$simdi\" in s*) sinir=$SHOWN_MISSES;; esac; done; " +
             "rm -f $f.pid; $RESTORE; sleep 2; $RESTORE; [ -f $f.gizli ] && sh $f.gizli; rm -f $f $f.gizli"
-        return "setsid sh -c '$body' </dev/null >/dev/null 2>&1 & sleep 1; ${beat(token, 0)}"
+        return "setsid sh -c '$body' </dev/null >/dev/null 2>&1 & n=0; while [ ! -s $f.pid ] && [ \$n -lt 20 ]; do sleep 0.1 || sleep 1; n=\$((n+1)); done; ${beat(token, 0)}"
     }
 
     /** İşaret yazar; yalnızca bekçi yaşıyorsa başarılı olur, arkasına `&&` ile komut eklenebilir. */

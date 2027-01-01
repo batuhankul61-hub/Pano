@@ -60,6 +60,12 @@ class ClusterMapTest {
         assertNotNull(ClusterMap.blocker(speedLost = false, warningsReadable = null, warning = null))
     }
 
+    @Test fun `uzun gözlem yalnızca araç yeni açıldıysa`() {
+        assertEquals(0L, ClusterMap.settleMs(carRunning = true, slept = false))
+        assertEquals("beklerken araç kapanıp açıldı", ClusterMap.SETTLE_MS, ClusterMap.settleMs(carRunning = true, slept = true))
+        assertEquals(ClusterMap.SETTLE_MS, ClusterMap.settleMs(carRunning = false, slept = false))
+    }
+
     @Test fun `gösterge yakınlığı ayarı hıza göre yakınlığa eklenir`() {
         assertEquals(17.0, clusterZoom(0, 0), 0.0)
         assertEquals(15.0, clusterZoom(110, 0), 0.0)

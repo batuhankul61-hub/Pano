@@ -180,6 +180,7 @@ private fun ClusterCanvas(colors: PanoColors, liveSpeed: Boolean, sampleSpeed: I
             }
         }
         // Stil gelene kadar harita açık renk boş zemin; göstergede parlamasın.
+        if (liveSpeed) LaunchedEffect(controls.ready) { if (controls.ready) ClusterMap.mapReady() }
         if (!controls.ready) Box(Modifier.fillMaxSize().background(colors.background))
         val data = if (sampleSpeed != null) sample(sampleSpeed, sampleLimit)
         else ClusterData(speed, hub.gear, ClusterNav.guideOf(own, other), music?.title, music?.artist, navSpeedLimit())
