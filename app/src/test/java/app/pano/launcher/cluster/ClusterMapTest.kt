@@ -97,4 +97,6 @@ class ClusterMapTest {
         assertFalse(ClusterMap.accepted("Result: Parcel(ffffffff 00000010 '........')", 1))
         assertFalse(ClusterMap.accepted("service: Service AutoContainer does not exist", 1))
     }
+
+    @Test fun `harita kaynağı yazısı varsayılan açık`() = assertTrue(app.pano.launcher.settings.StyleSettings().clusterCredit)
 }

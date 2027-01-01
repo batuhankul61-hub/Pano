@@ -297,6 +297,8 @@ private fun CarSection() {
         Divider()
         ClusterZoomSetting()
         Divider()
+        ClusterCreditSetting()
+        Divider()
         ClusterGuidanceSetting()
     }
     // Kapı kilidi, koltuk ve direksiyon ısıtma: yalnızca araçtan okunabiliyorsa çizilir.
@@ -623,6 +625,16 @@ private fun ClusterZoomSetting() {
         )
         Button(PanoIcons.Plus, "Göstergedeki haritayı büyüt", 1)
     }
+}
+
+/** Göstergedeki haritanın kaynak yazısı. Kapatılsa da kaynaklar ve lisans bu satırda okunur; ana ekrandaki haritada yazı hep durur. */
+@Composable
+private fun ClusterCreditSetting() {
+    SwitchRowSetting(
+        "Göstergede harita kaynağı yazısı", "© OpenFreeMap © OpenMapTiles © OpenStreetMap", LocalStyle.current.clusterCredit,
+        detail = "Harita verisi OpenStreetMap katkıcılarınındır ve ODbL lisansıyla sunulur: openstreetmap.org/copyright. " +
+            "Yazıyı yalnızca kendi aracında, kişisel kullanımda kapat; ekranı başkalarıyla paylaşırken açık olmalı. Ana ekrandaki haritada yazı hep görünür.",
+    ) { on -> Settings.update { it.copy(clusterCredit = on) } }
 }
 
 /** Araçta denenmemiş seçenekler. Vites ya da park koşulu bilerek yok. */

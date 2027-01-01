@@ -26,7 +26,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 - `MainActivity.kt`: `PanoApp` ekranı seçer (`Screen`: Home, Climate, Apps, Settings). Her şey `ProvideMapHolder` ile sarılıdır, ekranı `UfukApp` çizer.
 - `ui/Components.kt`: `DesignCanvas` her şeyi **1600×900 dp'lik tasarım tuvaline** ölçekler. Ölçüleri bu tuvale göre yaz. Ayrıca paylaşılan bileşenler (`PanoCard`, `Segmented`, `PanoSwitch`, `RoundIconButton`…) buradadır.
 - `ui/NavScreen.kt`: ortak parçalar ("Nereye?" ekranı, dönüş kartı, `LaneStrip`, hız sınırı levhası, müzik kartı `NowPlayingScreen`).
-- `ui/MapCard.kt`: MapLibre + OpenFreeMap (anahtarsız). Uygulamada **tek bir paylaşılan MapView** var (`MapHolder`); stil yalnızca değişince yeniden yüklenir. Atıf yazısı lisans gereği görünür kalmalı.
+- `ui/MapCard.kt`: MapLibre + OpenFreeMap (anahtarsız). Uygulamada **tek bir paylaşılan MapView** var (`MapHolder`); stil yalnızca değişince yeniden yüklenir. Atıf yazısı lisans gereği görünür kalmalı. Tek istisna göstergedeki harita: `clusterCredit` ayarı (varsayılan açık; kişisel araçta kapatılabilir, 01.01.2027).
 - `ui/AppIcon.kt`: iOS tarzı squircle uygulama ikonu. `settings/FavoritesStore.kt`: favori uygulamalar.
 - `ui/PanoIcons.kt`: kendi ikon setimiz (24×24, ince yuvarlak çizgi, SF Symbols havası). Yeni ikonlar aynı stilde eklenir.
 - `ui/theme/Theme.kt`: `PanoColors` (gece/gündüz), `activeColor()`, `linkColor()`.
