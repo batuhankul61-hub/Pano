@@ -416,11 +416,16 @@ internal fun LiveMap(
 private const val ROUTE_SOURCE = "pano-route"
 private const val ROUTE_CASING = "pano-route-casing"
 private const val ROUTE_LINE = "pano-route-line"
+private const val ROUTE_LINK = "pano-route-link"
+/** Araç rotanın başından bundan uzaksa (m) araya noktalı bağlantı çizilir. */
+private const val ROUTE_LINK_MIN_M = 25.0
 /** MapLibre konum katmanının en alttaki katmanı; rota onun altına çizilir ki araç oku üstte kalsın. */
 private const val LOCATION_BOTTOM_LAYER = "mapbox-location-shadow-layer"
 
 /** Rotayı haritaya çizer; [route] null ise siler. */
 private fun drawRoute(style: Style, route: Route?, color: RouteColor, night: CityPalette? = null) {
+    style.removeLayer(ROUTE_LINK)
+    style.removeSource(ROUTE_LINK)
     if (route == null) {
         style.removeLayer(ROUTE_LINE)
         style.removeLayer(ROUTE_CASING)
@@ -437,6 +442,7 @@ private fun drawRoute(style: Style, route: Route?, color: RouteColor, night: Cit
         source.setGeoJson(line)
         style.getLayer(ROUTE_CASING)?.setProperties(PropertyFactory.lineColor(casingColor))
         style.getLayer(ROUTE_LINE)?.setProperties(PropertyFactory.lineColor(lineColor))
+        drawRouteLink(style, route, lineColor)
         return
     }
     style.addSource(GeoJsonSource(ROUTE_SOURCE, line))
@@ -460,7 +466,30 @@ private fun drawRoute(style: Style, route: Route?, color: RouteColor, night: Cit
         style.addLayer(casing)
         style.addLayer(top)
     }
+    drawRouteLink(style, route, lineColor)
 }
+
+/** Yoldan uzak başlangıçta (otopark, şantiye) konumdan rotanın başına noktalı çizgi: orada bilinen yol yok, yalnızca yön gösterir. */
+private fun drawRouteLink(style: Style, route: Route, lineColor: String) {
+    val from = route.origin?.takeIf { route.startGapM > ROUTE_LINK_MIN_M } ?: return
+    val line = LineString.fromLngLats(listOf(Point.fromLngLat(from.second, from.first), Point.fromLngLat(route.lons[0], route.lats[0])))
+    style.addSource(GeoJsonSource(ROUTE_LINK, line))
+    style.addLayerBelow(
+        LineLayer(ROUTE_LINK, ROUTE_LINK).withProperties(
+            PropertyFactory.lineColor(lineColor),
+            PropertyFactory.lineWidth(7f),
+            PropertyFactory.lineDasharray(arrayOf(0.1f, 2f)),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        ),
+        ROUTE_CASING,
+    )
+}
+
+/** Önizlemede görünmesi gereken alan: rota ve aracın durduğu yer. */
+private fun boundsOf(route: Route): LatLngBounds = LatLngBounds.Builder().apply {
+    route.lats.indices.forEach { include(LatLng(route.lats[it], route.lons[it])) }
+    route.origin?.let { include(LatLng(it.first, it.second)) }
+}.build()
 
 /** Kuş bakışı önizlemede ince, araca yakınken geniş çizgi. */
 private fun byZoom(far: Float, near: Float) = Expression.interpolate(
@@ -706,7 +735,7 @@ private fun applyNavCamera(holder: MapHolder, map: MapLibreMap, view: MapView, r
             location?.cameraMode = CameraMode.NONE
             location?.renderMode = RenderMode.NORMAL
             map.setPadding(0, 0, 0, (h * bottomInset).toInt())
-            val bounds = LatLngBounds.Builder().apply { route.lats.indices.forEach { include(LatLng(route.lats[it], route.lons[it])) } }.build()
+            val bounds = boundsOf(route)
             val pad = (minOf(view.width, h) * 0.12f).toInt()
             map.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, pad, (h * 0.22f).toInt(), pad + right, pad + (h * bottomInset).toInt()), 600)
         }
@@ -735,7 +764,7 @@ private fun applyHorizonCamera(
         location?.cameraMode = CameraMode.NONE
         location?.renderMode = RenderMode.NORMAL
         map.setPadding(0, 0, 0, bottom)
-        val bounds = LatLngBounds.Builder().apply { route.lats.indices.forEach { include(LatLng(route.lats[it], route.lons[it])) } }.build()
+        val bounds = boundsOf(route)
         val pad = (h * 0.14f).toInt()
         map.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, 0.0, 0.0, pad, pad, pad + right, pad + bottom), 600)
         return

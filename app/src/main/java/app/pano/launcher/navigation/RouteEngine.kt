@@ -54,7 +54,12 @@ class Route(
     val speedLimits: List<SpeedLimitSpan> = emptyList(),
     /** Şerit bilgisi olan kavşaklar, rota boyunca sıralı. Boş = bilinmiyor. */
     val laneGroups: List<LaneGroup> = emptyList(),
+    /** Rotanın istendiği konum (enlem, boylam). Rota en yakın yoldan başladığı için ilk noktadan uzak olabilir (otopark, şantiye). */
+    val origin: Pair<Double, Double>? = null,
 ) {
+    /** İstendiği konumla rotanın başı arasındaki kuş uçuşu mesafe (m). */
+    val startGapM: Double = origin?.takeIf { lats.isNotEmpty() }?.let { distanceM(it.first, it.second, lats[0], lons[0]) } ?: 0.0
+
     /** Her noktaya kadar rota boyunca birikmiş mesafe (m). */
     val cumulative: DoubleArray = DoubleArray(lats.size).also { c ->
         for (i in 1 until lats.size) c[i] = c[i - 1] + distanceM(lats[i - 1], lons[i - 1], lats[i], lons[i])
@@ -257,7 +262,7 @@ object RouteEngine {
                 "(${limits.sumOf { it.endM - it.startM }.toInt()} m, ${limits.map { it.kmh }.distinct()}); " +
                 "şerit ${laneGroups.size} kavşak",
         )
-        base.route.run { Route(lats, lons, maneuvers, lengthM, timeS, destination, limits, laneGroups) }
+        base.route.run { Route(lats, lons, maneuvers, lengthM, timeS, destination, limits, laneGroups, origin = fromLat to fromLon) }
     }
 
     private class BaseRoute(val route: Route, val shape: String)

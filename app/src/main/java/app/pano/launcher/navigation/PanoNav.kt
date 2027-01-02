@@ -57,6 +57,20 @@ data class NavSession(
     val rerouting: Boolean = false,
 )
 
+/** Rotaya bundan uzak konum "rotadan çıktı" sayılır (m). */
+private const val OFF_ROUTE_M = 50.0
+/** Rotanın başına giderken bu kadar daha uzaklaşılabilir (yola dolanarak çıkılır), m. */
+private const val JOIN_SLACK_M = 50.0
+
+/**
+ * Rotaya bundan uzak konum "rotadan çıktı" sayılır (m). Yoldan uzak park edilmiş araç rotaya daha ulaşmamıştır:
+ * yeniden hesaplamak aynı rotayı verir, o yüzden başlangıçtaki uzaklık aşılana kadar beklenir.
+ */
+internal fun offRouteLimit(joined: Boolean, startGapM: Double, accuracyM: Float): Double {
+    val usual = OFF_ROUTE_M + accuracyM.coerceAtMost(30f)
+    return if (joined) usual else maxOf(usual, startGapM + JOIN_SLACK_M)
+}
+
 /**
  * Pano'nun kendi navigasyonu: yer seçilir → rota önizlenir → "Başlat" ile dönüş dönüş yönlendirme.
  * Konumu doğrudan Android'in GPS'inden okur (Google servisleri gerekmez), rotadan çıkınca yeniden
@@ -64,8 +78,6 @@ data class NavSession(
  */
 object PanoNav {
     private const val TAG = "PanoNav"
-    /** Rotaya bundan uzak konum "rotadan çıktı" sayılır (m). */
-    private const val OFF_ROUTE_M = 50.0
     private const val OFF_ROUTE_FIXES = 3
     private const val REROUTE_MIN_GAP_MS = 12_000L
     private const val ARRIVE_M = 30.0
@@ -149,6 +161,7 @@ object PanoNav {
                 offRouteCount = 0
                 lastSpoken = -1
                 lastAlong = 0.0
+                joined = false
                 lastAlerted = -1
                 _state.value = current.copy(route = route, loading = false, rerouting = false, error = null, phase = keepPhase)
                 lastLocation?.let { if (keepPhase == NavPhase.Active) onLocation(it) }
@@ -162,6 +175,8 @@ object PanoNav {
     // ---- Konum ve ilerleme -------------------------------------------------
 
     private var offRouteCount = 0
+    /** Araç bu rotanın çizgisine en az bir kez ulaştı mı; yeni rotada sıfırlanır. */
+    private var joined = false
     private var lastRouteAt = 0L
     /** Rota boyunca en son bilinen konum (m); yeni rotada sıfırlanır. */
     private var lastAlong = 0.0
@@ -188,7 +203,8 @@ object PanoNav {
         }
 
         // Rotadan çıkma: birkaç ardışık konum uzaktaysa yeniden rota iste.
-        offRouteCount = if (off > OFF_ROUTE_M + loc.accuracy.coerceAtMost(30f)) offRouteCount + 1 else 0
+        if (off <= OFF_ROUTE_M) joined = true
+        offRouteCount = if (off > offRouteLimit(joined, route.startGapM, loc.accuracy)) offRouteCount + 1 else 0
         if (offRouteCount >= OFF_ROUTE_FIXES && !s.rerouting &&
             SystemClock.elapsedRealtime() - lastRouteAt > REROUTE_MIN_GAP_MS
         ) {
